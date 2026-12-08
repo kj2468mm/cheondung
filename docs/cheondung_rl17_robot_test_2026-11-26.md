@@ -1,18 +1,18 @@
-# 천둥 RL17 실기 시험 (정책 S2R8 25398, 2026-11-26)
+# Cheondung RL17 robot test (policy S2R8 25398, 2026-11-26)
 
-이 시험의 보행 로그는 없음(KJ 관찰). RL18부터 20초 단위 로그 자동 저장 → 다음 시험부터 로그 확보 가능.
+There is no walking log of this test (KJ's observation). From RL18 on, logs are saved automatically in 20 s pieces, so later tests have logs.
 
-## 결과 (KJ 판단)
-- 보행 매우 안정, 만족: 이전처럼 땅을 찍으며 걷지 않음.
-- 속도 만족.
-- boost: 롤 벌어짐이 크게 줄고 오래 달려도 안정. 다만 롤이 아직 약간 아쉬움.
-- 롤 추종: 크게 개선. 논boost는 거의 완벽, boost는 개선됐지만 완벽하지 않음.
+## Result (KJ's judgement)
+- Walking very stable, satisfied: it no longer stamps on the ground as before.
+- Speed satisfying.
+- Boost: the roll splay is much smaller and it stays stable over long runs. The roll is still slightly short of what he wants.
+- Roll tracking: much better. Almost perfect without boost; improved but not perfect with boost.
 
-## 다음 라운드 요청 (KJ)
-1. 계단 보행 강화.
-2. boost 롤 추가 개선.
+## Requests for the next round (KJ)
+1. Better stair walking.
+2. Further improvement of the roll at boost.
 
-## 참고 (심 지표, 액추에이터 피팅 기록 S2R8 학습 결과)
-- 계단 오르막 상승(앞) 25398 5.2 cm vs S2R5 20899 9.2 cm(S2R5 환경). 앞발 최고 높이 전진 0.46: 1.7 cm(23399 4.3–4.9).
-- 계단 타일: stairs_up / stairs_down 각 0.15, 단 높이 2–12 cm(BASIC), 디딤판 30 cm, stairs_up은 옆·뒤 명령 비율 ×0.3.
-- boost: 평지·거친 지형에서 vx 최대 1.5. roll_mode_offset −20(포화 15°)은 옆·회전 명령으로 게이트되고 vx와는 무관.
+## Reference (simulation figures, from the S2R8 training results in the actuator fit log)
+- Stair ascent gain (front): 25398 5.2 cm vs S2R5 20899 9.2 cm (in the S2R5 environment). Front foot apex at forward 0.46: 1.7 cm (23399: 4.3–4.9).
+- Stair tiles: stairs_up / stairs_down 0.15 each, step height 2–12 cm (BASIC), tread 30 cm; on stairs_up the share of side and backward commands is ×0.3.
+- Boost: vx up to 1.5 on flat and rough terrain. roll_mode_offset −20 (saturation 15°) is gated by side and turn commands and does not depend on vx.

@@ -1,50 +1,50 @@
-# 천둥 이모트 3종 — 동작 정리와 적용 방법 (2026-11-26)
+# Cheondung — three gestures (emotes): motions and how to apply them (2026-11-26)
 
-사람에게 친근해 보이는 동작. 예시 자세는 URDF 메시로 역기구학·관절 한계·다리-몸통 충돌·무게중심(지지 다각형)을 계산해 그림으로 만듦 (cheondung_emote1_wave.png, cheondung_emote1_wave_higher.png, cheondung_emote2_bow.png, cheondung_sit_folded.png, cheondung_sit_rec1.png). 관절각은 URDF 기준(0 = CAD 서 있는 자세, hip − = 허벅지 앞으로, knee + = 무릎 굽힘, roll + = 발이 왼쪽으로).
+Motions that look friendly to people. The example poses were computed with the URDF meshes (inverse kinematics, joint limits, leg–body collisions, centre of mass against the support polygon) and drawn as pictures (cheondung_emote1_wave.png, cheondung_emote1_wave_higher.png, cheondung_emote2_bow.png, cheondung_sit_folded.png, cheondung_sit_rec1.png). Joint angles follow the URDF (0 = CAD standing pose, hip − = thigh forward, knee + = knee bent, roll + = foot to the left).
 
-진행 순서 (KJ 14:04): 보행 다듬기 → 틸트 학습·구현 → 이모트.
+Order of work (KJ 14:04): refine walking → train and implement tilt → gestures.
 
-## 1. 인사 (반가움) — 1회 동작 (KJ 13:33 수정, 14:01 B안 확정)
-- 순서: 왼앞발(FL)을 몸통 중심선(좌우 가운데) 아래로 옮기며 가슴을 10° 듦 → 오른앞발(FR)을 하늘로 높이 듦 → FR 롤 관절로 좌우 흔들기 2–3회 → 내려놓기 → 네 발 자세 복귀.
-- 확정 자세(B안): 몸통 높이 0.25 m, 몸통 뒤로 5 cm·왼쪽 2 cm, 가슴 10° 들기(pitch −10°). FL roll −27° / hip +12° / knee −14°, 중심선에서 1.5 cm(정확히 0이면 롤 한계 −35°). FR hip −109°(허벅지가 몸통에 닿기 직전) / knee −43°(펼침 한계 −44° 근처). 발끝 바닥 위 42 cm.
-- 흔들기: FR roll ±23°(−31°부터 허벅지가 몸통에 닿음), 발끝 높이 38–44 cm, 좌우 약 6 cm.
-- 세 발 지지(FL 가운데 + RL + RR) 무게중심 여유 7.4 cm.
-- FL을 가운데로 옮기는 건 한 걸음(발을 들어 옮김): 먼저 몸통을 뒤 3 cm·오른쪽 1 cm로 옮겨 FR·RL·RR로 지지(FL 든 상태 여유 3.2 cm) → FL 4 cm 들기 → 중간(5 cm 높이) → 가운데 착지 → 몸통 이동 + 가슴 들기.
-- 비교안: A 몸통 수평 발끝 35 cm, C 가슴 21°(최대, 24°부터 관절 한계) 49 cm — 뒷다리 하중 증가·발끝 떨림 우려로 B 선택. 처음 안(가슴 수평, 몸통 0.235 m) 26–33 cm.
+## 1. Greeting (glad to see you) — one-shot motion (changed by KJ 13:33, option B fixed 14:01)
+- Sequence: move the front left foot (FL) under the body centre line while raising the chest by 10° → lift the front right foot (FR) high → wave left and right 2–3 times with the FR roll joint → put it down → back to the four-foot stance.
+- Fixed pose (option B): body height 0.25 m, body 5 cm back and 2 cm to the left, chest up 10° (pitch −10°). FL roll −27° / hip +12° / knee −14°, 1.5 cm from the centre line (exactly 0 would hit the roll limit of −35°). FR hip −109° (thigh just short of touching the body) / knee −43° (near the extension limit of −44°). Foot tip 42 cm above the floor.
+- Wave: FR roll ±23° (from −31° the thigh touches the body), foot tip height 38–44 cm, about 6 cm left and right.
+- Three-foot support (FL in the middle + RL + RR): centre-of-mass margin 7.4 cm.
+- Moving FL to the middle is one step (lift and place): first shift the body 3 cm back and 1 cm right so FR, RL and RR carry it (margin 3.2 cm with FL lifted) → lift FL 4 cm → midpoint (5 cm high) → land in the middle → shift the body and raise the chest.
+- Alternatives: A level body, foot tip at 35 cm; C chest 21° (maximum, joint limits from 24°), 49 cm — B was chosen because of the higher rear-leg load and concern about a shaking foot tip. The first idea (level chest, body 0.235 m) reached 26–33 cm.
 
-## 2. 플레이 바우 + 엉덩이 흔들기 (같이 놀자 / 신남) — 1회 동작
-- 앞다리를 굽혀 가슴을 낮추고 엉덩이는 높게 → 엉덩이를 좌우로 빠르게 3회 흔들기 → 일어나기.
-- 학습용 확정값(네 발 제자리, 걸음 없음): 몸통 앞으로 24° 숙임, 높이 0.21 m. FL/FR hip −21° knee +62°, RL/RR hip −18° knee −20°. 흔들기 = 앞 고관절 중심으로 몸통 ±6° 회전(엉덩이 좌우 약 3 cm), 반주기 0.25 s.
-- (그림의 앞발 7 cm 앞으로 뻗는 안은 22°까지 가능하지만 앞발 걸음이 필요해 학습용에서는 제외.)
-- 롤 마찰·백래시(약 7.7°) 때문에 진폭·속도는 실기 보고 조정.
+## 2. Play bow + hip wiggle (let's play / excited) — one-shot motion
+- Bend the front legs to lower the chest with the hips high → wiggle the hips quickly left and right 3 times → stand up.
+- Values fixed for training (all four feet in place, no steps): body pitched forward 24°, height 0.21 m. FL/FR hip −21° knee +62°, RL/RR hip −18° knee −20°. Wiggle = body rotation of ±6° about the front hips (hips move about 3 cm sideways), half period 0.25 s.
+- (The variant in the picture with the front feet 7 cm further forward works up to 22° but needs front steps, so it is left out of training.)
+- Because of the roll friction and backlash (about 7.7°), amplitude and speed are to be tuned on the robot.
 
-## 3. 앉기 (기다림 / 주목) — 유지 동작 (KJ: 풀 때까지 유지) — 15:36 강아지식 앉기 "추천 1" 확정
-- 앉기 시작 → 앉은 자세 유지(시간 제한 없음) → 해제 시 같은 동작을 거꾸로(일어나서 발 벌리기).
-- 확정 자세: 몸통 39° 젖힘(nose-up), 높이 0.190 m. 뒷발 링크 바닥에 평평(−0.8°), 뒷다리 접음 hip −35° knee +30°, 앞다리 거의 수직 hip +41° knee −30°. 바닥 접촉: 앞발 + 뒷발 링크(약 11.6 cm) + 뒷정강이 + 엉덩이. 고관절 모듈·허벅지는 뜸.
-  - 발 링크가 허벅지 방향을 따라가서(평행 링크) 발을 평평하게 두면 hip은 몸통 각도로 정해지고, 접는 건 knee. knee는 정강이가 먼저 바닥에 닿아 +30–34°에서 끝(관절 한계 +68°까지 못 감).
-  - 무게중심 여유 12.0 cm(엉덩이 포함) / 2.2 cm(엉덩이 제외). 뒤로 밀리면 엉덩이가 받침.
-  - 정적 토크(최소 τ² 하중 분담: 엉덩이 37%, 앞발 42%, 뒷발 21%): 최대 1.4 N·m(앞 knee). 엉덩이가 하중을 안 받는 최악 경우 뒷 roll 2.6 N·m(≈3.1 A), 뒷 hip 2.3 N·m, 뒷 knee 2.0 N·m — 20 A 한계의 약 15%.
-- 앉기까지의 동작(2.6 s, 전부 URDF로 확인: 걸음 사이 발 고정, 관절 한계, 다리-몸통·앞뒤 다리 충돌, 바닥 관통 ≤ 3 mm):
-  1. 대각 두 걸음으로 발 모으기: FL 뒤로 + RR 앞으로 12.2 cm(0.1–0.5 s, 발 4 cm 들기) → FR 뒤로 + RL 앞으로 12.2 cm(0.7–1.1 s). 서 있는 발 간격 30.2 cm → 5.7 cm. 모은 자세: 몸통 0.215 m, 가슴 12° 듦, 무게중심 여유 2.8 cm.
-  2. 뒷발끝을 제자리에 두고 뒤로 앉기: 몸통 21° → 30°(1.6 s, 2.0 s), 30°에서 뒷발 링크가 평평해지고 뒷정강이 착지(여유 2.9 cm). 그 사이(12°→30°)는 무게중심이 뒷발끝 뒤로 가는 짧은 "주저앉는" 구간(정적으로 불안정, 강아지처럼 동적으로 넘어감).
-  3. 39°까지 젖히며 엉덩이 착지(2.6 s).
-- 기준 자세 키프레임(관절 roll/hip/knee °, 몸통 x/z m, pitch °; x는 시작 자세 기준): S_SWA 0.3 s, S_PAIRA 0.55 s, S_SWB 0.9 s, S_GATHER 1.15 s, S_BACKMID 1.6 s, S_BACK 2.0 s, S_SIT 2.6 s (값은 emote_mdp.py). 최종 몸통 위치 x −0.106 m.
-- 이전안(28° 반쯤 앉기, 엉덩이 6.6 cm 위, 발 제자리)은 교체됨.
-- 확장 여지: 앉은 채 악수, 앉아서 앞발 들기.
+## 3. Sit (waiting / attention) — held motion (KJ: hold until released) — dog-style sit "recommendation 1" fixed 15:36
+- Start sitting → hold the sitting pose (no time limit) → on release the same motion backwards (stand up and spread the feet).
+- Fixed pose: body pitched back 39° (nose up), height 0.190 m. Rear foot links flat on the floor (−0.8°), rear legs folded hip −35° knee +30°, front legs nearly vertical hip +41° knee −30°. Floor contacts: front feet + rear foot links (about 11.6 cm) + rear shanks + rump. Hip modules and thighs stay clear.
+  - The foot link follows the thigh direction (parallel linkage), so with the foot flat the hip angle follows from the body angle and the folding is done by the knee. The knee stops at +30–34° because the shank reaches the floor first (it cannot go to the joint limit of +68°).
+  - Centre-of-mass margin 12.0 cm (with the rump) / 2.2 cm (without). When pushed backwards the rump carries it.
+  - Static torque (load sharing with minimum τ²: rump 37 %, front feet 42 %, rear feet 21 %): at most 1.4 N·m (front knee). Worst case with no load on the rump: rear roll 2.6 N·m (≈3.1 A), rear hip 2.3 N·m, rear knee 2.0 N·m — about 15 % of the 20 A limit.
+- Motion into the sit (2.6 s, all checked with the URDF: feet fixed between steps, joint limits, leg–body and front–rear leg collisions, floor penetration ≤ 3 mm):
+  1. Gather the feet with two diagonal steps: FL back + RR forward by 12.2 cm (0.1–0.5 s, feet lifted 4 cm) → FR back + RL forward by 12.2 cm (0.7–1.1 s). Fore–aft foot spacing 30.2 cm → 5.7 cm. Gathered pose: body 0.215 m, chest up 12°, margin 2.8 cm.
+  2. Sit back with the rear foot tips in place: body 21° → 30° (1.6 s, 2.0 s); at 30° the rear foot links are flat and the rear shanks land (margin 2.9 cm). In between (12° → 30°) the centre of mass passes behind the rear foot tips for a short "dropping" phase (statically unstable, passed dynamically as a dog does).
+  3. Lean back to 39° while the rump lands (2.6 s).
+- Reference keyframes (joint roll / hip / knee in °, body x / z in m, pitch in °; x relative to the start pose): S_SWA 0.3 s, S_PAIRA 0.55 s, S_SWB 0.9 s, S_GATHER 1.15 s, S_BACKMID 1.6 s, S_BACK 2.0 s, S_SIT 2.6 s (values in emote_mdp.py). Final body position x −0.106 m.
+- The earlier idea (half sit at 28°, rump 6.6 cm above the floor, feet in place) was replaced.
+- Possible extensions: shaking hands while sitting, lifting a front foot while sitting.
 
-## 학습 준비 (2026-11-26 14:10 PC 반영, 15:55 앉기 갱신 반영, 학습은 틸트 다음)
-- 파일: emote_mdp.py(기준 동작·명령·보상), emote_env_cfg.py, 태스크 Isaac-Velocity-Emote-StudentRL-Cheondung, runner cheondung_emote_student_rl. 스모크 테스트(256 env, 3회)는 틸트 스모크 다음 대기열(20261126_1700_00z_smoke_emote) — 갱신된 앉기로 실행됨.
-- 환경: S2R8 학생 환경(액추에이터 모델·지연·무작위화) + 평지. 관측 = 보행과 같은 항목, 속도 명령 자리에 이모트 명령 7개 [one-hot 3, 위상, sin(π위상), cos(π위상), 유지] → 1스텝 49, 학생 50스텝 2450. 0 벡터 = 가만히 서기.
-- 기준 동작(키프레임 + 코사인 보간): 인사 6.6 s(걸음 포함), 바우 3.3 s, 앉기 2.6 s 타임라인(위상 = 앉은 정도, 유지 중 1, 해제 시 거꾸로) + 유지(학습 중 3.5–10 s 무작위 유지 후 해제). 이모트 사이 0.5–2.5 s 서기, 확률 인사 0.4 / 바우 0.3 / 앉기 0.3.
-- 보상: 관절각 추종(σ 0.15 rad, 2.0), 몸통 기울기(σ 0.1, 1.0), 높이(σ 2 cm, 1.0), yaw(σ 0.08, 0.5), 위치(σ 3 cm, 0.5), 기준대로 발 들기(인사 FL 걸음·FR 들기, 앉기 대각 두 걸음, +0.5), 들면 안 되는 발 들림(몸통 정지 시) −1, 발 미끄러짐 −0.5, 수평 속도 −0.5, 접촉·부드러움·관절 한계·다리-몸통 간섭·넘어짐(보행과 같은 값).
-- 앉은 구간(앉기 타임라인 ≥ 1.5 s): 뒷정강이 접촉 감점 없음(undesired_contacts_emote), 엉덩이(몸통) 접촉으로 에피소드 종료 안 함(base_contact_unless_seated, 이름 base_contact 유지 — 외란 커리큘럼이 이 이름으로 넘어짐을 셈). 허벅지·고관절·앞정강이 접촉은 항상 감점.
-- 외란: 힘 펄스 최대 25 N 0.1–1 s, 4–9 s 간격 + 속도 킥 8–12 s, 커리큘럼.
-- 시작점: 보행 25398 → `scripts/cheondung_make_tilt_init.py --cmd_dim 7` (명령 입력 0으로 채움, 시작 시 서 있는 보행 정책과 동일). critic은 스모크 체크포인트에서.
+## Training preparation (on the PC 2026-11-26 14:10, sit update 15:55; training comes after tilt)
+- Files: emote_mdp.py (reference motions, commands, rewards), emote_env_cfg.py, task Isaac-Velocity-Emote-StudentRL-Cheondung, runner cheondung_emote_student_rl. The smoke test (256 envs, 3 iterations) is queued after the tilt smoke test (20261126_1700_00z_smoke_emote) and runs with the updated sit.
+- Environment: the S2R8 student environment (actuator model, delay, randomization) + flat ground. Observations = the same terms as walking, with 7 gesture commands in place of the velocity commands [one-hot 3, phase, sin(π·phase), cos(π·phase), hold] → 49 per step, student 50 steps = 2450. The zero vector means standing still.
+- Reference motions (keyframes + cosine interpolation): greeting 6.6 s (with the step), bow 3.3 s, sit 2.6 s timeline (phase = how far seated, 1 while held, backwards on release) + hold (in training a random hold of 3.5–10 s, then release). 0.5–2.5 s of standing between gestures; probabilities greeting 0.4 / bow 0.3 / sit 0.3.
+- Rewards: joint angle tracking (σ 0.15 rad, 2.0), body tilt (σ 0.1, 1.0), height (σ 2 cm, 1.0), yaw (σ 0.08, 0.5), position (σ 3 cm, 0.5), lifting feet as in the reference (FL step and FR lift in the greeting, two diagonal steps in the sit, +0.5), lifting a foot that should stay down (while the body is at rest) −1, foot slip −0.5, horizontal velocity −0.5, contacts / smoothness / joint limits / leg–body clearance / fall (same values as walking).
+- Seated phase (sit timeline ≥ 1.5 s): no penalty for rear shank contact (undesired_contacts_emote) and no episode end on rump (body) contact (base_contact_unless_seated; the name base_contact is kept because the disturbance curriculum counts falls by that name). Thigh, hip and front shank contacts are always penalized.
+- Disturbances: force pulses up to 25 N for 0.1–1 s every 4–9 s + velocity kicks every 8–12 s, with a curriculum.
+- Starting point: walking 25398 → `scripts/cheondung_make_tilt_init.py --cmd_dim 7` (command inputs filled with 0, so at the start it equals the standing walking policy). Critic from the smoke-test checkpoint.
 
-## 적용 방법 (제안)
-- 이모트 정책 1개(위 명령). 1회 동작은 위상 0 → 1로 끝나고 서 있는 자세로 마무리, 앉기는 유지 플래그가 켜져 있는 동안 앉은 자세 유지, 꺼지면 일어남. Pi는 시계와 버튼으로 같은 명령 벡터를 만듦.
-- Pi: 상태 기계 WALK / TILT / EMOTE. 이모트는 정지 상태(속도 명령 0)에서만 시작, 1회 동작 중에는 다른 입력 잠금, 끝나면 자동으로 보행 정책 복귀. 넘어짐 감지 시 중단(앉은 상태의 엉덩이 접지·큰 pitch는 넘어짐으로 보지 않게). 정책 여러 개를 로드하고 관측 기록(히스토리)은 공유.
-- 조종기: 버튼 3개(인사, 놀자, 앉기 토글). 프로토콜 변경 없이 기존 `a` 필드 재사용 제안 — a=1 점프(기존), 2 인사(펄스), 3 플레이 바우(펄스), 4 앉기(토글 켜져 있는 동안 계속 4, 해제 시 0). 점프처럼 0.5 s 길게 누르기 + 잠금 적용.
+## How to apply (proposal)
+- One gesture policy (commands as above). A one-shot motion runs phase 0 → 1 and ends standing; the sit holds the seated pose while the hold flag is on and stands up when it goes off. The Pi builds the same command vector from its clock and the buttons.
+- Pi: state machine WALK / TILT / EMOTE. A gesture starts only at rest (velocity command 0); other inputs are locked during a one-shot motion; afterwards the walking policy returns automatically. Abort on fall detection (rump contact and a large pitch while seated must not count as a fall). Several policies are loaded and share the observation history.
+- Controller: three buttons (greeting, play, sit toggle). Proposal without a protocol change, reusing the `a` field — a=1 jump (existing), 2 greeting (pulse), 3 play bow (pulse), 4 sit (4 as long as the toggle is on, 0 on release). Long press of 0.5 s and lock as for the jump.
 
-## 보류
-- 두 발로 서서 30 s 버티기: 토크·관절 범위·속도는 가능, 발이 점이라 앞뒤 균형을 잔걸음으로 계속 잡아야 하고 무릎 백래시 ~5°가 걸림돌. 시뮬레이션 먼저 시험 후 결정. 안전한 대안은 앉아서 앞발 들기.
+## On hold
+- Standing on two feet for 30 s: torque, joint range and speed allow it, but the feet are points, so fore–aft balance needs constant small steps, and the knee backlash of about 5° is an obstacle. Decide after a simulation test. The safe alternative is lifting a front foot while sitting.

@@ -22,7 +22,7 @@ Papers from Claude's memory (titles to be verified before citing; not looked up 
 
 ## To do when idle (KJ 2026-12-09 05:35)
 After the pending reports are done and there is spare time: look for usable material from
-- ETH ANYmal work (KJ wrote "eta 애니멀"; RSL / Hutter group and related),
+- ETH ANYmal work (RSL / Hutter group and related),
 - KAIST DRCD lab (Hae-Won Park) and KAIST RAI lab (Jemin Hwangbo, RaiSim).
 Report what applies to Cheondung (actuator model / sim-to-real, touchdown, stairs, depth student, curriculum),
 add to this list. Not urgent; do not delay training reports for it.

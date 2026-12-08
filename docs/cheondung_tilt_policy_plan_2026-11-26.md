@@ -1,30 +1,30 @@
-# 천둥 틸트(자세) 정책 — 설계와 준비 (2026-11-26)
+# Cheondung tilt (posture) policy — design and preparation (2026-11-26)
 
-KJ 요구: 보행 정책과 별도로 새로 학습. 외력을 버티며 이전 IK 틸트 명령을 추종, 높이 유지, 리모컨으로 보행 ↔ 틸트를 이전 IK 때처럼 자유롭고 빠르게 전환.
+KJ's requirement: train it new, separate from the walking policy. It holds against external forces while following the tilt commands of the former IK code, keeps the height, and switches between walking and tilt from the remote as freely and quickly as the IK code did.
 
-## 명령 (조종기 v37 틸트 모드 m = 1과 동일)
-- roll ±20°, pitch ±14°, yaw ±21°, 높이 ±30 mm (슬라이더 h, 1/10 mm 단위)
-- roll/pitch 0 → 최대 0.125 s, yaw 0.3 s, 손 떼면 같은 속도로 0 복귀. 학습 범위는 ×1.1.
-- yaw는 틸트 시작 시점의 몸통 방향 기준, 높이는 서 있는 높이(0.245 m) 기준. 발이 고정되면 자세는 관절각으로 정해지므로 추가 센서 불필요.
-- 높이 + = 몸을 올림 (KJ 확인). 각도 부호는 오른손 법칙으로 가정해 학습하고, 결과를 보고 조종기에서 맞춤 (KJ 결정).
+## Commands (same as tilt mode m = 1 of controller v37)
+- roll ±20°, pitch ±14°, yaw ±21°, height ±30 mm (slider h, in units of 1/10 mm)
+- roll / pitch 0 → maximum in 0.125 s, yaw in 0.3 s; released, they return to 0 at the same rate. The training range is ×1.1.
+- Yaw is relative to the body heading when the tilt starts, height relative to the standing height (0.245 m). With the feet fixed the posture follows from the joint angles, so no extra sensor is needed.
+- Height + = body up (confirmed by KJ). The angle signs are trained assuming the right-hand rule and matched in the controller after seeing the result (KJ's decision).
 
-## 환경 (tilt_env_cfg.py, tilt_mdp.py — PC 반영 완료)
-- S2R8 학생 환경 그대로(액추에이터 하중 마찰·백래시·지연·IMU 오프셋·모터측 엔코더·게인/관성 무작위) + 평지.
-- 관측: 보행과 같은 항목, 속도 명령 3개 자리에 틸트 명령 4개 → 1스텝 46. policy 5스텝 230, student 50스텝 2300, priv 13(속도·발 접촉·자세 오차·밀기 여부).
-- 보상: 틸트 추종(중력 방향, σ 0.08 rad, 2.0), yaw(σ 0.1, 1.0), 높이(σ 2 cm, 1.0), 위치 유지(σ 5 cm, 0.5), 수평 속도 −1, 발 들림 −1/발, 발 미끄러짐 −0.5, 허벅지 등 접촉 −1, 행동 변화·가속·토크·관절 한계·다리-몸통 간섭(보행과 같은 값), 넘어짐 −10.
-- 외란: 속도 킥 6–10 s, 힘 펄스 최대 40 N(z 10 N) 0.1–2 s(오래 미는 경우 포함), 3–8 s 간격, 넘어짐이 적으면 커리큘럼으로 증가.
-- 전환 대비: 시작 자세 무작위(관절 ±0.15 rad, 관절 속도 ±1 rad/s, 몸통 기울기 ±0.1 rad) → 보행 정지 직후 바로 넘겨받기. 틸트 → 보행은 Pi가 틸트 명령을 0으로 되돌린 뒤 넘김.
+## Environment (tilt_env_cfg.py, tilt_mdp.py — on the PC)
+- The S2R8 student environment as it is (actuator load friction, backlash, delay, IMU offset, motor-side encoders, gain / inertia randomization) + flat ground.
+- Observations: the same terms as walking, with 4 tilt commands in place of the 3 velocity commands → 46 per step. Policy 5 steps = 230, student 50 steps = 2300, privileged 13 (velocity, foot contacts, posture error, push active).
+- Rewards: tilt tracking (gravity direction, σ 0.08 rad, 2.0), yaw (σ 0.1, 1.0), height (σ 2 cm, 1.0), position hold (σ 5 cm, 0.5), horizontal velocity −1, foot lift −1 per foot, foot slip −0.5, thigh and other contacts −1, action rate / acceleration / torque / joint limits / leg–body clearance (same values as walking), fall −10.
+- Disturbances: velocity kicks every 6–10 s, force pulses up to 40 N (z 10 N) for 0.1–2 s (long pushes included) at 3–8 s intervals, raised by a curriculum when falls are rare.
+- Ready for switching: random start pose (joints ±0.15 rad, joint speeds ±1 rad/s, body tilt ±0.1 rad) → takes over right after walking stops. For tilt → walking the Pi returns the tilt command to 0 and then hands over.
 
-## 학습 방식 — 보행 체크포인트에서 시작 (KJ 제안, 11:28)
-- 처음부터(선생 → 증류 → 학생 RL 3단계) 대신, 보행 학생 정책을 그대로 시작점으로 써서 학생 RL 한 단계만 학습 (Isaac-Velocity-Tilt-StudentRL-Cheondung).
-- `scripts/cheondung_make_tilt_init.py`: 보행 actor 입력 2250 → 2300. 고유수용 항목 가중치는 그대로, 속도 명령 블록(50×3)은 0으로 채운 틸트 명령 블록(50×4)으로 교체 → 시작 시점엔 "보행 정책이 정지 명령을 받은 상태"와 똑같이 동작. 행동 노이즈 std 0.2.
-- critic은 입력이 달라 새로 시작(스모크 테스트 체크포인트의 초기 critic 사용). 초반엔 critic이 덜 학습돼 있어 적응형 KL(0.01)로 actor 변화를 제한.
-- 장점: 균형·밀기 대응·실기 액추에이터 특성을 이미 앎, 보행과 같은 출발점이라 전환이 자연스러움. 주의: 보행 정책은 세게 밀리면 발을 내딛는 습관이 있음 → 발 들림 비용으로 조정(아주 센 밀기엔 한 발 딛는 것도 허용).
-- 시작 체크포인트: 서 있는 상태 밀기 시험(평지, 속도 0, 밀기 1.0)으로 25398 / 26400 / 28100 비교 후 선택. 차이가 작으면 실기 검증된 25398.
+## Training — start from the walking checkpoint (KJ's proposal, 11:28)
+- Instead of from scratch (teacher → distillation → student RL, three stages), the walking student policy is the starting point and only one student RL stage is trained (Isaac-Velocity-Tilt-StudentRL-Cheondung).
+- `scripts/cheondung_make_tilt_init.py`: walking actor input 2250 → 2300. Weights of the proprioceptive terms are kept; the velocity command block (50×3) is replaced by a zero-filled tilt command block (50×4) → at the start it behaves exactly like "the walking policy with a stop command". Action noise std 0.2.
+- The critic has a different input and starts new (the initial critic of the smoke-test checkpoint). Early on the critic is barely trained, so adaptive KL (0.01) limits the change of the actor.
+- Advantages: it already knows balance, push response and the real actuator behaviour, and the common origin makes the switch natural. Caution: the walking policy tends to take a step when pushed hard → tuned with the foot-lift cost (one step is allowed for very hard pushes).
+- Start checkpoint: compare 25398 / 26400 / 28100 in a standing push test (flat, zero velocity, push 1.0) and pick one. If they are close, 25398, which is proven on the robot.
 
-## Pi 쪽 (다음 단계)
-- 정책 npz 2개 로드, 조종기 m 값으로 전환. 관측 기록(히스토리)은 두 정책이 공유.
-- 보행 → 틸트: 속도 명령 0이면 즉시 전환. 틸트 → 보행: 틸트 명령 0으로 램프, |기울기| < 3° 및 높이 근처면 전환.
+## Pi side (next stage)
+- Load two policy npz files and switch by the controller's m value. Both policies share the observation history.
+- Walking → tilt: switch at once when the velocity command is 0. Tilt → walking: ramp the tilt command to 0, switch when |tilt| < 3° and the height is close.
 
-## 상태
-- 11:20 환경 파일 반영, 11:35 init 스크립트 반영(autoq 허용 목록 추가). 16:35경 서 있는 밀기 시험 3개 + 스모크 테스트(StudentRL 태스크, 256 env, 3회) 자동 실행. 본 학습은 KJ 승인 후.
+## Status
+- 11:20 environment files in place, 11:35 init script in place (added to the autoq whitelist). Around 16:35 three standing push tests and a smoke test (StudentRL task, 256 envs, 3 iterations) ran automatically. Full training after KJ's approval.
