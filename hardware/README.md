@@ -1,90 +1,95 @@
-# 하드웨어
+# Hardware
 
-## 연결도
+## Connections
 
-![하드웨어 연결도](wiring_diagram.svg)
+![Hardware connection diagram](wiring_diagram.svg)
 
-- 드라이버 12개는 배터리 전압(22.2 V)을 그대로 받고, CAN 한 줄(can1, 250 kbit/s)로 Raspberry Pi와 연결됩니다.
-- IMU는 별도 CAN(can0, 500 kbit/s)입니다.
-- Pi와 Jetson은 이더넷 분배기로 직접 연결되며(고정 주소 10.0.0.1 / 10.0.0.2) 공유기가 없어도 통신합니다.
-- 조종기는 휴대폰 웹 페이지이고, XIAO ESP32-C3가 BLE와 Pi의 UART 사이를 중계합니다.
-- Raspberry Pi는 2채널 CAN HAT의 전원 단자로 배터리 전압을 직접 받습니다(HAT이 5 V로 낮춰 Pi에 공급). 별도 5 V 컨버터는 Jetson용입니다.
-- 5 V 강압(벅) 컨버터는 Jetson과 이더넷 분배기(USB-C)에 함께 공급합니다.
+| Link | Detail |
+|---|---|
+| Battery → motor drivers | battery voltage (22.2 V) directly |
+| Battery → Raspberry Pi | battery voltage into the power terminal of the CAN HAT, which feeds the Pi |
+| Battery → 5 V buck converter → Jetson Nano, Ethernet splitter | 5 V (barrel jack, USB-C) |
+| Pi ↔ 12 motor drivers | CAN (`can1`), 250 kbit/s |
+| Pi ↔ IMU | CAN (`can0`), 500 kbit/s |
+| Pi ↔ ESP32-C3 | UART `/dev/ttyAMA3`, 115200 |
+| ESP32-C3 ↔ controller | Bluetooth LE |
+| Pi ↔ Jetson | Ethernet through the splitter, fixed addresses 10.0.0.1 / 10.0.0.2, works without a router |
+| Jetson ↔ cameras | USB 3 |
 
 ## CAD
 
-- `cad/cheondung_end_f.step.zip` — 전체 조립 STEP (압축 해제 약 81 MB). 좌표 mm, x 앞 / y 왼쪽 / z 위, 서 있는 자세.
-- URDF와 링크별 메시는 [`../description/`](../description)에 있습니다. 링크 분리와 질량 산정 근거는 [`../docs/cheondung_urdf_links_2026-11-18.md`](../docs/cheondung_urdf_links_2026-11-18.md).
+- `cad/cheondung_end_f.step.zip` — full assembly STEP (about 81 MB unpacked). Units mm, x forward / y left / z up, standing pose.
+- The URDF and the per-link meshes are in [`../description/`](../description). How the links were split and the masses assigned: [`../docs/cheondung_urdf_links_2026-11-18.md`](../docs/cheondung_urdf_links_2026-11-18.md).
 
-## 구동계
+## Drive train
 
-| 관절 | 모터 | 감속 | 구성 |
+| Joint | Motor | Reduction | Build |
 |---|---|---|---|
-| hip (허벅지 pitch) | DJI 6010 130KV | 20:1 | 유성 5:1 (sun 10T, planet 15T, ring 40T) → 13T 풀리 → 벨트 → 52T (4:1) |
-| knee | DJI 6010 130KV | 16:1 | 2장 디스크 사이클로이드 (16 lobes / 17 pins) → 크랭크 → 평행링크. 모터각 = hip + knee |
-| roll | 5010 360KV | 36:1 | 사이클로이드 18:1 → 16T → 벨트 → 32T (2:1) |
+| hip (thigh pitch) | DJI 6010 130KV | 20:1 | planetary 5:1 (sun 10T, planet 15T, ring 40T) → 13T pulley → belt → 52T (4:1) |
+| knee | DJI 6010 130KV | 16:1 | two-disc cycloid (16 lobes / 17 pins) → crank → parallel linkage. Motor angle = hip + knee |
+| roll | 5010 360KV | 36:1 | cycloid 18:1 → 16T → belt → 32T (2:1) |
 
-- 다리는 평행링크 구조라 무릎 모터가 hip 모듈 안에 있습니다 (다리 끝 질량 감소).
-- 사이클로이드 감속기는 3D 프린팅입니다. 측정한 유격: roll 약 7.7°, knee 약 5°, hip 약 0.7°.
+- The leg is a parallel linkage, so the knee motor sits inside the hip module (less mass at the end of the leg).
+- The cycloid reducers are 3D printed. Measured play: roll about 7.7°, knee about 5°, hip about 0.7°.
 
-## 질량
+## Mass
 
-전체 11.1 kg (실측). 모델 기준 몸통 5.93 kg, 다리당 1.28 kg (hip 모듈 846 g, 허벅지 195 g, 크랭크 70 g, 정강이 63 g, 발 38 g 등).
+11.1 kg in total (measured). In the model: body 5.93 kg, 1.28 kg per leg (hip module 846 g, thigh 195 g, crank 70 g, shank 63 g, foot 38 g and so on).
 
-## 재료
+## Materials
 
-| 부위 | 재료 |
+| Part | Material |
 |---|---|
-| 감속기 부품 (기어, 사이클로이드 디스크, 풀리) | PPA-CF 프린팅 |
-| 다리 링크 프레임 | PA12-CF 프린팅 |
-| 그 밖의 부품 (몸통 등) | PLA 프린팅 |
-| 발 | TPU 85A |
-| 평행핀, 베어링 | 강철 |
+| Reducer parts (gears, cycloid discs, pulleys) | PPA-CF, printed |
+| Leg link frames | PA12-CF, printed |
+| Everything else (body and so on) | PLA, printed |
+| Feet | TPU 85A |
+| Parallel pins, bearings | steel |
 
-## 전장
+## Electronics
 
-| 부품 | 내용 |
+| Part | Detail |
 |---|---|
-| 모터 드라이버 | Makerbase (MKS) XDrive Mini ×12 (ODrive 0.5.1 기반 펌웨어, 엔코더 자동 송신 추가), CAN 250 kbit/s. 사양·펌웨어·설정 파일은 [`motor_driver/`](motor_driver) |
-| 제어 | Raspberry Pi 4B + Waveshare 2-CH CAN HAT+ (드라이버 / IMU). HAT의 전원 단자(DC 7–36 V)로 배터리 전압을 받아 Pi까지 급전 |
+| Motor drivers | Makerbase (MKS) XDrive Mini ×12 (firmware based on ODrive 0.5.1 with automatic encoder messages), CAN 250 kbit/s. Specifications, firmware and settings: [`motor_driver/`](motor_driver) |
+| Control | Raspberry Pi 4B + Waveshare 2-CH CAN HAT+ (drivers / IMU). The HAT's power terminal (DC 7–36 V) takes battery voltage and feeds the Pi |
 | IMU | MW-AHRS (CAN 500 kbit/s) |
-| 인지 | Jetson Nano 4 GB, Intel RealSense D415 (전방) · D405 (근거리, 광축 기준 90° 회전 장착) |
-| 내부 네트워크 | 기가비트 이더넷 분배기 (Pi ↔ Jetson) |
-| 조종 링크 | XIAO ESP32-C3 (BLE ↔ UART) |
-| 전원 | 6S 리튬폴리머 22.2 V 5200 mAh 35C, 751 g, 교체식 2팩. 드라이버와 Pi(CAN HAT)는 배터리 전압, Jetson과 이더넷 분배기는 5 V 벅 컨버터 |
+| Perception | Jetson Nano 4 GB, Intel RealSense D415 (front) and D405 (near range, mounted rotated 90° about the optical axis) |
+| Internal network | gigabit Ethernet splitter (Pi ↔ Jetson) |
+| Control link | XIAO ESP32-C3 (BLE ↔ UART) |
+| Power | 6S LiPo 22.2 V 5200 mAh 35C, 751 g, two swappable packs. Drivers and Pi (CAN HAT) on battery voltage; Jetson and Ethernet splitter on the 5 V buck converter |
 
-## 부품 사양
+## Part specifications
 
-아는 범위에서 적은 값입니다. "추정"은 실측이 아닌 값입니다.
+Values as far as they are known. "Estimated" means not measured.
 
-### 구동
+### Actuation
 
-| 부품 | 수량 | 질량 | 비고 |
+| Part | Qty | Mass | Note |
 |---|---|---|---|
-| DJI 6010 130KV BLDC (hip · knee) | 8 | 230 g | 극쌍 7 |
-| 5010 360KV BLDC (roll) | 4 | 80 g (실측) | 극쌍 7 |
-| Makerbase (MKS) XDrive Mini 드라이버 | 12 | 약 30 g (추정) | 모터 뒤에 장착. 전류 한계 20 A, [`motor_driver/`](motor_driver) |
+| DJI 6010 130KV BLDC (hip, knee) | 8 | 230 g | 7 pole pairs |
+| 5010 360KV BLDC (roll) | 4 | 80 g (measured) | 7 pole pairs |
+| Makerbase (MKS) XDrive Mini driver | 12 | about 30 g (estimated) | mounted behind the motor. Current limit 20 A, see [`motor_driver/`](motor_driver) |
 
-| 관절 | 감속비 | 가동 범위 (rad) | 토크 (20 A 기준, 임시값) | 무부하 속도 (22.2 V) |
+| Joint | Reduction | Range (rad) | Torque (at 20 A, provisional) | No-load speed (22.2 V) |
 |---|---|---|---|---|
 | roll | 36:1 | ±0.611 | 16.6 N·m | 23.2 rad/s |
-| hip | 20:1 | −2.025 ~ 1.885 | 25.6 N·m | 15.1 rad/s |
-| knee | 16:1 | −0.768 ~ 1.187 | 20.5 N·m | 18.9 rad/s |
+| hip | 20:1 | −2.025 to 1.885 | 25.6 N·m | 15.1 rad/s |
+| knee | 16:1 | −0.768 to 1.187 | 20.5 N·m | 18.9 rad/s |
 
-토크·속도는 URDF에 넣은 계산값이며 실측 한계가 아닙니다. 전기자 관성 등은 [`../description/config/actuators.yaml`](../description/config/actuators.yaml).
+Torque and speed are the calculated values used in the URDF, not measured limits. Rotor inertia and the rest: [`../description/config/actuators.yaml`](../description/config/actuators.yaml).
 
-### 치수
+### Dimensions
 
-| 항목 | 값 |
+| Item | Value |
 |---|---|
-| 앞뒤 hip 축 간격 | 301.5 mm |
-| hip 축에서 발끝까지 (서 있는 자세) | 245 mm |
-| 발끝 반지름 | 12.7 mm |
-| 롤 축에서 다리 평면까지 | 약 84 mm |
+| Distance between front and rear hip axes | 301.5 mm |
+| Hip axis to foot tip (standing) | 245 mm |
+| Foot tip radius | 12.7 mm |
+| Roll axis to leg plane | about 84 mm |
 
-### 베어링·핀
+### Bearings and pins
 
-| 부품 | 수량 |
+| Part | Qty |
 |---|---|
 | 6810 | 4 |
 | 6809 | 10 |
@@ -94,39 +99,39 @@
 | 6803 | 13 |
 | 6801 | 8 |
 | 689 | 40 |
-| 사이클로이드 링 핀 Ø4 (강철) | 136 |
-| 평행링크 핀 Ø7.3 × 90.8 (강철) | 8 |
-| 황동 서포트 6×8 | 24 |
-| 카본 튜브 (몸통) | 3 |
+| Cycloid ring pin Ø4 (steel) | 136 |
+| Parallel-linkage pin Ø7.3 × 90.8 (steel) | 8 |
+| Brass standoff 6×8 | 24 |
+| Carbon tube (body) | 3 |
 
-### 전장·기타
+### Electronics and other parts
 
-| 부품 | 질량 | 비고 |
+| Part | Mass | Note |
 |---|---|---|
-| 배터리 6S 리튬폴리머 22.2 V 5200 mAh 35C | 751 g (실측) | 115 Wh, BMS 없음, 한 팩으로 최대 약 120분 |
+| Battery, 6S LiPo 22.2 V 5200 mAh 35C | 751 g (measured) | 115 Wh, no BMS, up to about 120 min per pack |
 | Raspberry Pi 4B | 45 g | |
-| Waveshare 2-CH CAN HAT+ | — | CAN 2채널 (MCP2515 + SN65HVD230, 절연형), DC 7–36 V 입력으로 Pi 급전 |
-| Jetson Nano 개발 키트 (4 GB) | 138 g | JetPack 4.6.1 |
-| Intel RealSense D415 | 64 g | 전방용. 아래 표 |
-| Intel RealSense D405 | 58 g | 근거리용. 아래 표 |
-| IMU (MW-AHRS) | 약 17 g (추정) | |
+| Waveshare 2-CH CAN HAT+ | — | 2 CAN channels (MCP2515 + SN65HVD230, isolated), DC 7–36 V input that also powers the Pi |
+| Jetson Nano developer kit (4 GB) | 138 g | JetPack 4.6.1 |
+| Intel RealSense D415 | 64 g | front camera, table below |
+| Intel RealSense D405 | 58 g | near-range camera, table below |
+| IMU (MW-AHRS) | about 17 g (estimated) | |
 
-### 카메라
+### Cameras
 
-| 항목 | D415 | D405 |
+| Item | D415 | D405 |
 |---|---|---|
-| 방식 | 능동 적외선 스테레오 | 스테레오 (근거리용, 적외선 투광기 없음) |
-| 뎁스 시야각 (제조사 값) | 약 65° × 40° | 약 87° × 58° |
-| 뎁스 최대 해상도 | 1280 × 720 | 1280 × 720 |
-| 이 로봇의 사용 설정 | 640 × 480, 30 fps | 640 × 480, 30 fps |
-| 이 로봇의 사용 거리 | 0.30 – 3.0 m | 0.07 – 1.0 m |
-| 뎁스 단위 | 1 mm | 0.1 mm |
-| 연결 | Jetson USB 3 | Jetson USB 3 |
+| Principle | active infrared stereo | stereo (near range, no infrared projector) |
+| Depth field of view (manufacturer) | about 65° × 40° | about 87° × 58° |
+| Maximum depth resolution | 1280 × 720 | 1280 × 720 |
+| Setting used on this robot | 640 × 480, 30 fps | 640 × 480, 30 fps |
+| Range used on this robot | 0.30 – 3.0 m | 0.07 – 1.0 m |
+| Depth unit | 1 mm | 0.1 mm |
+| Connection | Jetson USB 3 | Jetson USB 3 |
 
-시야각과 최대 해상도는 제조사 자료 기준이며 이 로봇에서 측정한 값이 아닙니다. 두 카메라 모두 전방에 달려 있고, D405는 광축 기준 90° 돌려 장착했습니다.
+Field of view and maximum resolution are the manufacturer's figures, not measured on this robot. Both cameras face forward.
 
-아직 적지 못한 것: 모터 정격 전류·토크, 벨트 규격(피치·폭·길이), 나사류, 5 V 컨버터 모델·사양.
+Not listed yet: rated current and torque of the motors, belt data (pitch, width, length), screws, model and rating of the 5 V converter.
 
-## 공개 범위
+## What is published
 
-CAD는 위 조립 STEP 하나만 공개합니다. 부품별 파일과 구매처가 들어간 부품 목록(BOM)은 포함하지 않습니다.
+Only the assembly STEP above is published as CAD. Per-part files and a bill of materials with suppliers are not included.
