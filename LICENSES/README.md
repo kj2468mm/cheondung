@@ -17,3 +17,5 @@ Not covered by these licences:
 - The trained policy files (`robot/pi/policy_*.npz`) are released under BSD-3-Clause like the code.
 
 Source location for CERN-OHL-P section 4: https://github.com/kj2468mm/cheondung
+
+`hardware/motor_driver/firmware/` holds a third-party firmware build based on ODrive 0.5.1 (MIT, ODrive Robotics). It is not covered by the licences above.

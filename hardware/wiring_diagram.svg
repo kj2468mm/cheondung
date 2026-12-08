@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 720" font-family="'Malgun Gothic','Noto Sans KR',sans-serif" font-size="13">
+  <title>Cheondung hardware connection diagram</title>
+  <rect width="1010" height="720" fill="#ffffff"/>
+  <defs>
+    <style>
+      .box{fill:#f6f7f9;stroke:#3b4252;stroke-width:1.5}
+      .opt{fill:#ffffff;stroke:#8a909c;stroke-width:1.5;stroke-dasharray:6 4}
+      .t{fill:#1d2330;font-weight:700;font-size:14px}
+      .s{fill:#4a5263;font-size:12px}
+      .l{font-size:12px;font-weight:700}
+      .pw{stroke:#c0392b;stroke-width:3;fill:none}
+      .pwq{stroke:#c0392b;stroke-width:2;fill:none;stroke-dasharray:7 5}
+      .can{stroke:#1f5fbf;stroke-width:3;fill:none}
+      .eth{stroke:#1e8a4c;stroke-width:3;fill:none}
+      .ser{stroke:#6b7280;stroke-width:3;fill:none}
+      .rf{stroke:#8e44ad;stroke-width:2.5;fill:none;stroke-dasharray:3 5}
+      .ph{stroke:#d98200;stroke-width:3;fill:none}
+    </style>
+  </defs>
+
+  <text x="40" y="26" class="t" font-size="16">천둥 하드웨어 연결도</text>
+
+  <!-- power lines -->
+  <path class="pw" d="M140 60 V44 H780 V60"/>
+  <text x="430" y="38" class="l" fill="#c0392b">22.2 V 전원 (배터리 → 드라이버 12개)</text>
+  <path class="pw" d="M240 95 H320"/>
+  <path class="pw" d="M470 130 V280 H760 V320"/>
+  <text x="596" y="274" class="l" fill="#c0392b">5 V (배럴 잭)</text>
+  <path class="pwq" d="M380 130 V320"/>
+  <text x="246" y="232" class="l" fill="#c0392b">5 V (경로 미확인)</text>
+
+  <!-- CAN -->
+  <path class="can" d="M540 350 H580 V95 H620"/>
+  <text x="601" y="235" class="l" fill="#1f5fbf" transform="rotate(-90 601 235)">can1 · 250 kbit/s</text>
+  <path class="can" d="M240 347 H320"/>
+  <text x="246" y="340" class="l" fill="#1f5fbf">can0 · 500k</text>
+
+  <!-- motor phases -->
+  <path class="ph" d="M780 130 V180"/>
+  <text x="790" y="160" class="l" fill="#d98200">3상 + 내장 엔코더</text>
+
+  <!-- UART / USB -->
+  <path class="ser" d="M240 415 H320"/>
+  <text x="244" y="408" class="l" fill="#6b7280">UART 115200</text>
+  <path class="ser" d="M760 430 V490"/>
+  <path class="ser" d="M820 430 V460 H920 V490"/>
+  <text x="846" y="454" class="l" fill="#6b7280">USB 3</text>
+
+  <!-- BLE -->
+  <path class="rf" d="M140 450 V520"/>
+  <text x="150" y="490" class="l" fill="#8e44ad">BLE</text>
+
+  <!-- Ethernet -->
+  <path class="eth" d="M430 430 V520"/>
+  <text x="440" y="480" class="l" fill="#1e8a4c">eth0 10.0.0.1</text>
+  <path class="eth" d="M660 430 V550 H540"/>
+  <text x="552" y="572" class="l" fill="#1e8a4c">eth0 10.0.0.2</text>
+  <path class="eth" stroke-dasharray="7 5" d="M430 580 V620"/>
+
+  <!-- boxes -->
+  <rect class="box" x="40" y="60" width="200" height="70" rx="8"/>
+  <text x="54" y="84" class="t">배터리</text>
+  <text x="54" y="103" class="s">6S 리튬폴리머 22.2 V</text>
+  <text x="54" y="119" class="s">5200 mAh · 35C · BMS 없음</text>
+
+  <rect class="box" x="320" y="60" width="200" height="70" rx="8"/>
+  <text x="334" y="84" class="t">5 V 강압 컨버터</text>
+  <text x="334" y="103" class="s">22.2 V → 5 V</text>
+  <text x="334" y="119" class="s">Jetson 등 5 V 기기용</text>
+
+  <rect class="box" x="620" y="60" width="330" height="70" rx="8"/>
+  <text x="634" y="84" class="t">모터 드라이버 MKS XDrive Mini × 12</text>
+  <text x="634" y="103" class="s">ODrive 0.5.1 기반 커스텀 펌웨어</text>
+  <text x="634" y="119" class="s">노드 0x10–0x17 (hip·knee), 0x18 0x19 0x20 0x21 (roll)</text>
+
+  <rect class="box" x="620" y="180" width="330" height="72" rx="8"/>
+  <text x="634" y="204" class="t">BLDC 모터 × 12</text>
+  <text x="634" y="223" class="s">DJI 6010 130KV × 8 — hip 20:1, knee 16:1</text>
+  <text x="634" y="239" class="s">5010 360KV × 4 — roll 36:1</text>
+
+  <rect class="box" x="320" y="320" width="220" height="110" rx="8"/>
+  <text x="334" y="346" class="t">Raspberry Pi 4B</text>
+  <text x="334" y="366" class="s">보행 정책 50 Hz</text>
+  <text x="334" y="383" class="s">CAN 2채널 · UART /dev/ttyAMA3</text>
+  <text x="334" y="400" class="s">관절 목표 송신, 엔코더·IMU 수신</text>
+  <text x="334" y="417" class="s">UDP 5606 수신 (뎁스 latent, 예정)</text>
+
+  <rect class="box" x="620" y="320" width="220" height="110" rx="8"/>
+  <text x="634" y="346" class="t">Jetson Nano 4 GB</text>
+  <text x="634" y="366" class="s">뎁스 전처리 + 인코더 (TensorRT)</text>
+  <text x="634" y="383" class="s">latent 32개 · 10 Hz</text>
+  <text x="634" y="400" class="s">→ UDP 10.0.0.1:5606</text>
+
+  <rect class="box" x="40" y="320" width="200" height="55" rx="8"/>
+  <text x="54" y="343" class="t">IMU MW-AHRS</text>
+  <text x="54" y="362" class="s">가속도 · 각속도 · 자세각</text>
+
+  <rect class="box" x="40" y="390" width="200" height="60" rx="8"/>
+  <text x="54" y="413" class="t">XIAO ESP32-C3</text>
+  <text x="54" y="432" class="s">BLE ↔ UART 중계 (MicroPython)</text>
+
+  <rect class="box" x="40" y="520" width="200" height="60" rx="8"/>
+  <text x="54" y="543" class="t">조종기</text>
+  <text x="54" y="562" class="s">휴대폰 웹 페이지 (quad-ctrl)</text>
+
+  <rect class="box" x="320" y="520" width="220" height="60" rx="8"/>
+  <text x="334" y="543" class="t">이더넷 분배기</text>
+  <text x="334" y="562" class="s">기가비트 스위치 동작 · 5 V USB-C</text>
+
+  <rect class="opt" x="320" y="620" width="220" height="48" rx="8"/>
+  <text x="334" y="641" class="t">공유기 (선택)</text>
+  <text x="334" y="658" class="s">개발용 접속. 없어도 동작</text>
+
+  <rect class="box" x="690" y="490" width="140" height="60" rx="8"/>
+  <text x="702" y="513" class="t">RealSense D415</text>
+  <text x="702" y="532" class="s">전방 · 0.3–3 m 사용</text>
+
+  <rect class="box" x="850" y="490" width="140" height="60" rx="8"/>
+  <text x="862" y="513" class="t">RealSense D405</text>
+  <text x="862" y="532" class="s">근거리 · 0.07–1 m</text>
+
+  <!-- legend -->
+  <g transform="translate(620 600)">
+    <rect x="0" y="0" width="370" height="100" rx="8" fill="#ffffff" stroke="#c9ced8"/>
+    <path class="pw" d="M14 22 H54"/><text x="62" y="26" class="s">전원</text>
+    <path class="can" d="M14 46 H54"/><text x="62" y="50" class="s">CAN</text>
+    <path class="eth" d="M14 70 H54"/><text x="62" y="74" class="s">이더넷</text>
+    <path class="ser" d="M130 22 H170"/><text x="178" y="26" class="s">UART · USB</text>
+    <path class="ph" d="M130 46 H170"/><text x="178" y="50" class="s">모터 3상</text>
+    <path class="rf" d="M130 70 H170"/><text x="178" y="74" class="s">무선 (BLE)</text>
+    <path class="pwq" d="M270 22 H310"/><text x="318" y="26" class="s">미확인</text>
+    <text x="14" y="92" class="s">점선 상자·점선 이더넷 = 없어도 되는 연결</text>
+  </g>
+</svg>

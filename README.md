@@ -19,7 +19,7 @@
 | 자유도 | 12 (다리당 roll · hip · knee) |
 | 질량 | 11.1 kg (배터리 포함) |
 | 서 있는 높이 | 약 240 mm (hip 축 기준 발끝까지 245 mm) |
-| 모터 | hip · knee: 6010 ×8, roll: 5010 ×4 |
+| 모터 | hip · knee: DJI 6010 130KV ×8, roll: 5010 360KV ×4 |
 | 감속 | hip 20:1 (유성 5:1 + 벨트 4:1), knee 16:1 (사이클로이드), roll 36:1 (사이클로이드 18:1 + 벨트 2:1) |
 | 모터 드라이버 | MKS XDrive Mini ×12 (ODrive 0.5.1 기반 펌웨어), CAN 250 kbit/s |
 | IMU | MW-AHRS, CAN 500 kbit/s |
@@ -27,7 +27,7 @@
 | 인지 컴퓨터 | Jetson Nano 4 GB + RealSense D415 · D405 (뎁스, 준비 단계) |
 | 조종 | 휴대폰 웹 페이지 (Web Bluetooth) → ESP32-C3 브리지 → UART → Pi |
 | 배터리 | 6S (22.2 V) 5200 mAh |
-| 재료 | 다리 PAHT-CF, 몸통 PLA, 기어·사이클로이드 디스크 PPA-CF, 발 TPU 85A (3D 프린팅) |
+| 재료 | 감속기 부품 PPA-CF, 다리 링크 프레임 PA12-CF, 나머지 PLA, 발 TPU 85A (3D 프린팅) |
 | 학습 | Isaac Lab 3.0, rsl_rl PPO, 교사–학생 구조, 실기 처프 시험으로 맞춘 액추에이터 모델 |
 
 ## 폴더 구성
