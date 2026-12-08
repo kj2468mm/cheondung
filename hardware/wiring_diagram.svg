@@ -9,8 +9,7 @@
       .s{fill:#4a5263;font-size:12px}
       .l{font-size:12px;font-weight:700}
       .pw{stroke:#c0392b;stroke-width:3;fill:none}
-      .pwq{stroke:#c0392b;stroke-width:2;fill:none;stroke-dasharray:7 5}
-      .can{stroke:#1f5fbf;stroke-width:3;fill:none}
+            .can{stroke:#1f5fbf;stroke-width:3;fill:none}
       .eth{stroke:#1e8a4c;stroke-width:3;fill:none}
       .ser{stroke:#6b7280;stroke-width:3;fill:none}
       .rf{stroke:#8e44ad;stroke-width:2.5;fill:none;stroke-dasharray:3 5}
@@ -26,8 +25,8 @@
   <path class="pw" d="M240 95 H320"/>
   <path class="pw" d="M470 130 V280 H760 V320"/>
   <text x="596" y="274" class="l" fill="#c0392b">5 V (배럴 잭)</text>
-  <path class="pwq" d="M380 130 V320"/>
-  <text x="246" y="232" class="l" fill="#c0392b">5 V (경로 미확인)</text>
+  <path class="pw" d="M200 130 V290 H360 V320"/>
+  <text x="210" y="284" class="l" fill="#c0392b">22.2 V → CAN HAT</text>
 
   <!-- CAN -->
   <path class="can" d="M540 350 H580 V95 H620"/>
@@ -80,8 +79,8 @@
 
   <rect class="box" x="320" y="320" width="220" height="110" rx="8"/>
   <text x="334" y="346" class="t">Raspberry Pi 4B</text>
-  <text x="334" y="366" class="s">보행 정책 50 Hz</text>
-  <text x="334" y="383" class="s">CAN 2채널 · UART /dev/ttyAMA3</text>
+  <text x="334" y="366" class="s">+ 2채널 CAN HAT (7–36 V 입력, Pi 급전)</text>
+  <text x="334" y="383" class="s">보행 정책 50 Hz · UART /dev/ttyAMA3</text>
   <text x="334" y="400" class="s">관절 목표 송신, 엔코더·IMU 수신</text>
   <text x="334" y="417" class="s">UDP 5606 수신 (뎁스 latent, 예정)</text>
 
@@ -128,7 +127,6 @@
     <path class="ser" d="M130 22 H170"/><text x="178" y="26" class="s">UART · USB</text>
     <path class="ph" d="M130 46 H170"/><text x="178" y="50" class="s">모터 3상</text>
     <path class="rf" d="M130 70 H170"/><text x="178" y="74" class="s">무선 (BLE)</text>
-    <path class="pwq" d="M270 22 H310"/><text x="318" y="26" class="s">미확인</text>
-    <text x="14" y="92" class="s">점선 상자·점선 이더넷 = 없어도 되는 연결</text>
+        <text x="14" y="92" class="s">점선 상자·점선 이더넷 = 없어도 되는 연결</text>
   </g>
 </svg>
