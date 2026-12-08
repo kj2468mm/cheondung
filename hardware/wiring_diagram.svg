@@ -25,6 +25,8 @@
   <path class="pw" d="M240 95 H320"/>
   <path class="pw" d="M470 130 V280 H760 V320"/>
   <text x="596" y="274" class="l" fill="#c0392b">5 V (배럴 잭)</text>
+  <path class="pw" d="M560 280 V535 H540"/>
+  <text x="566" y="462" class="l" fill="#c0392b">5 V (USB-C)</text>
   <path class="pw" d="M200 130 V290 H360 V320"/>
   <text x="210" y="284" class="l" fill="#c0392b">22.2 V → CAN HAT</text>
 
@@ -65,10 +67,10 @@
   <rect class="box" x="320" y="60" width="200" height="70" rx="8"/>
   <text x="334" y="84" class="t">5 V 강압 컨버터</text>
   <text x="334" y="103" class="s">22.2 V → 5 V</text>
-  <text x="334" y="119" class="s">Jetson 등 5 V 기기용</text>
+  <text x="334" y="119" class="s">Jetson · 이더넷 분배기용</text>
 
   <rect class="box" x="620" y="60" width="330" height="70" rx="8"/>
-  <text x="634" y="84" class="t">모터 드라이버 MKS XDrive Mini × 12</text>
+  <text x="634" y="84" class="t">Makerbase XDrive Mini 드라이버 × 12</text>
   <text x="634" y="103" class="s">ODrive 0.5.1 기반 커스텀 펌웨어</text>
   <text x="634" y="119" class="s">노드 0x10–0x17 (hip·knee), 0x18 0x19 0x20 0x21 (roll)</text>
 
@@ -79,7 +81,7 @@
 
   <rect class="box" x="320" y="320" width="220" height="110" rx="8"/>
   <text x="334" y="346" class="t">Raspberry Pi 4B</text>
-  <text x="334" y="366" class="s">+ 2채널 CAN HAT (7–36 V 입력, Pi 급전)</text>
+  <text x="334" y="366" class="s">+ Waveshare 2-CH CAN HAT+ (Pi 급전)</text>
   <text x="334" y="383" class="s">보행 정책 50 Hz · UART /dev/ttyAMA3</text>
   <text x="334" y="400" class="s">관절 목표 송신, 엔코더·IMU 수신</text>
   <text x="334" y="417" class="s">UDP 5606 수신 (뎁스 latent, 예정)</text>
@@ -110,13 +112,13 @@
   <text x="334" y="641" class="t">공유기 (선택)</text>
   <text x="334" y="658" class="s">개발용 접속. 없어도 동작</text>
 
-  <rect class="box" x="690" y="490" width="140" height="60" rx="8"/>
-  <text x="702" y="513" class="t">RealSense D415</text>
-  <text x="702" y="532" class="s">전방 · 0.3–3 m 사용</text>
+  <rect class="box" x="672" y="490" width="158" height="60" rx="8"/>
+  <text x="680" y="513" class="t">Intel RealSense D415</text>
+  <text x="680" y="532" class="s">전방 · 0.3–3 m 사용</text>
 
-  <rect class="box" x="850" y="490" width="140" height="60" rx="8"/>
-  <text x="862" y="513" class="t">RealSense D405</text>
-  <text x="862" y="532" class="s">근거리 · 0.07–1 m</text>
+  <rect class="box" x="842" y="490" width="158" height="60" rx="8"/>
+  <text x="850" y="513" class="t">Intel RealSense D405</text>
+  <text x="850" y="532" class="s">근거리 · 0.07–1 m</text>
 
   <!-- legend -->
   <g transform="translate(620 600)">

@@ -21,7 +21,7 @@
 | 서 있는 높이 | 약 240 mm (hip 축 기준 발끝까지 245 mm) |
 | 모터 | hip · knee: DJI 6010 130KV ×8, roll: 5010 360KV ×4 |
 | 감속 | hip 20:1 (유성 5:1 + 벨트 4:1), knee 16:1 (사이클로이드), roll 36:1 (사이클로이드 18:1 + 벨트 2:1) |
-| 모터 드라이버 | MKS XDrive Mini ×12 (ODrive 0.5.1 기반 펌웨어), CAN 250 kbit/s |
+| 모터 드라이버 | Makerbase (MKS) XDrive Mini ×12 (ODrive 0.5.1 기반 펌웨어), CAN 250 kbit/s |
 | IMU | MW-AHRS, CAN 500 kbit/s |
 | 제어 컴퓨터 | Raspberry Pi 4B (정책 50 Hz, CAN, IMU) |
 | 인지 컴퓨터 | Jetson Nano 4 GB + RealSense D415 · D405 (뎁스, 준비 단계) |

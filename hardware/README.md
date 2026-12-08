@@ -9,7 +9,7 @@
 - Pi와 Jetson은 이더넷 분배기로 직접 연결되며(고정 주소 10.0.0.1 / 10.0.0.2) 공유기가 없어도 통신합니다.
 - 조종기는 휴대폰 웹 페이지이고, XIAO ESP32-C3가 BLE와 Pi의 UART 사이를 중계합니다.
 - Raspberry Pi는 2채널 CAN HAT의 전원 단자로 배터리 전압을 직접 받습니다(HAT이 5 V로 낮춰 Pi에 공급). 별도 5 V 컨버터는 Jetson용입니다.
-- 이더넷 분배기의 5 V(USB-C) 공급원은 그림에 넣지 않았습니다.
+- 5 V 강압(벅) 컨버터는 Jetson과 이더넷 분배기(USB-C)에 함께 공급합니다.
 
 ## CAD
 
@@ -45,13 +45,13 @@
 
 | 부품 | 내용 |
 |---|---|
-| 모터 드라이버 | MKS XDrive Mini ×12 (ODrive 0.5.1 기반 펌웨어, 엔코더 자동 송신 추가), CAN 250 kbit/s. 사양·펌웨어·설정 파일은 [`motor_driver/`](motor_driver) |
-| 제어 | Raspberry Pi 4B + 2채널 CAN HAT (드라이버 / IMU). HAT의 넓은 전압 입력 단자로 배터리 전압을 받아 Pi까지 급전 |
+| 모터 드라이버 | Makerbase (MKS) XDrive Mini ×12 (ODrive 0.5.1 기반 펌웨어, 엔코더 자동 송신 추가), CAN 250 kbit/s. 사양·펌웨어·설정 파일은 [`motor_driver/`](motor_driver) |
+| 제어 | Raspberry Pi 4B + Waveshare 2-CH CAN HAT+ (드라이버 / IMU). HAT의 전원 단자(DC 7–36 V)로 배터리 전압을 받아 Pi까지 급전 |
 | IMU | MW-AHRS (CAN 500 kbit/s) |
-| 인지 | Jetson Nano 4 GB, RealSense D415 (전방) · D405 (근거리, 광축 기준 90° 회전 장착) |
+| 인지 | Jetson Nano 4 GB, Intel RealSense D415 (전방) · D405 (근거리, 광축 기준 90° 회전 장착) |
 | 내부 네트워크 | 기가비트 이더넷 분배기 (Pi ↔ Jetson) |
 | 조종 링크 | XIAO ESP32-C3 (BLE ↔ UART) |
-| 전원 | 6S 리튬폴리머 22.2 V 5200 mAh 35C, 751 g, 교체식 2팩. Jetson은 5 V 강압 컨버터 |
+| 전원 | 6S 리튬폴리머 22.2 V 5200 mAh 35C, 751 g, 교체식 2팩. 드라이버와 Pi(CAN HAT)는 배터리 전압, Jetson과 이더넷 분배기는 5 V 벅 컨버터 |
 
 ## 부품 사양
 
@@ -63,7 +63,7 @@
 |---|---|---|---|
 | DJI 6010 130KV BLDC (hip · knee) | 8 | 230 g | 극쌍 7 |
 | 5010 360KV BLDC (roll) | 4 | 80 g (실측) | 극쌍 7 |
-| MKS XDrive Mini 드라이버 | 12 | 약 30 g (추정) | 모터 뒤에 장착. 전류 한계 20 A, [`motor_driver/`](motor_driver) |
+| Makerbase (MKS) XDrive Mini 드라이버 | 12 | 약 30 g (추정) | 모터 뒤에 장착. 전류 한계 20 A, [`motor_driver/`](motor_driver) |
 
 | 관절 | 감속비 | 가동 범위 (rad) | 토크 (20 A 기준, 임시값) | 무부하 속도 (22.2 V) |
 |---|---|---|---|---|
@@ -105,10 +105,10 @@
 |---|---|---|
 | 배터리 6S 리튬폴리머 22.2 V 5200 mAh 35C | 751 g (실측) | 115 Wh, BMS 없음, 한 팩으로 최대 약 120분 |
 | Raspberry Pi 4B | 45 g | |
-| 2채널 CAN HAT | — | Waveshare 2-CH CAN HAT+ 로 추정 (MCP2515 + SN65HVD230, 절연형, DC 7–36 V 입력으로 Pi 급전). 모델 확인 필요 |
+| Waveshare 2-CH CAN HAT+ | — | CAN 2채널 (MCP2515 + SN65HVD230, 절연형), DC 7–36 V 입력으로 Pi 급전 |
 | Jetson Nano 개발 키트 (4 GB) | 138 g | JetPack 4.6.1 |
-| RealSense D415 | 64 g | 전방용. 아래 표 |
-| RealSense D405 | 58 g | 근거리용. 아래 표 |
+| Intel RealSense D415 | 64 g | 전방용. 아래 표 |
+| Intel RealSense D405 | 58 g | 근거리용. 아래 표 |
 | IMU (MW-AHRS) | 약 17 g (추정) | |
 
 ### 카메라
@@ -125,7 +125,7 @@
 
 시야각과 최대 해상도는 제조사 자료 기준이며 이 로봇에서 측정한 값이 아닙니다. 두 카메라 모두 전방에 달려 있고, D405는 광축 기준 90° 돌려 장착했습니다.
 
-아직 적지 못한 것: 모터 정격 전류·토크, 벨트 규격(피치·폭·길이), 나사류, 5 V 컨버터 사양과 전원 배선 상세.
+아직 적지 못한 것: 모터 정격 전류·토크, 벨트 규격(피치·폭·길이), 나사류, 5 V 컨버터 모델·사양.
 
 ## 공개 범위
 
