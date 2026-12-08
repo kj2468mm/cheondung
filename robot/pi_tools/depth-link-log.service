@@ -1,0 +1,11 @@
+[Unit]
+Description=Cheondung test: log depth latent packets from the Jetson (UDP 5606)
+
+[Service]
+User=pi
+ExecStart=/usr/bin/python3 -u /home/pi/depth_link_log/depth_link_log.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

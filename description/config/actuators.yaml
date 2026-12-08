@@ -1,0 +1,18 @@
+# Cheondung actuator data for the simulator (Isaac Lab actuator config etc.)
+# Joint sign: all leg-plane joints rotate about +y, roll about +x (URDF axes).
+gear_ratio:        {roll: 36, hip: 20, knee: 16}
+# Reflected rotor inertia J_rotor * N^2 [kg m^2], estimated (6010 J ~ 9e-5, 5010 J ~ 2e-5)
+armature:          {roll: 0.026, hip: 0.036, knee: 0.023}
+# Placeholders until ODrive values are known: effort = Kt * 20 A * N, velocity = no-load speed / N
+effort_limit:      {roll: 16.6, hip: 25.6, knee: 20.5}    # N m
+velocity_limit:    {roll: 23.2, hip: 15.1, knee: 18.9}    # rad/s
+torque_constant:   {roll: 0.023, hip: 0.064, knee: 0.064} # N m / A, motor side
+# Drive train
+#   hip  : 6010 at K (71 mm behind A) -> planetary 5:1 -> 13T pulley -> belt -> 52T ring on thigh (belt compliance here)
+#   knee : 6010 coaxial at A -> cycloid 16:1 -> crank A-B (parallel to shank lever D-E)
+#   roll : 5010 in body -> cycloid 18:1 -> 16T pulley -> belt -> 32T pulley on hip module
+# Knee coupling: the knee motor angle follows the ABSOLUTE shank angle.
+#   motor_knee = 16 * (q_hip + q_knee),  motor_hip = 20 * q_hip,  motor_roll = 36 * q_roll
+#   joint torques: tau_hip_joint = 20*t_hip + 16*t_knee,  tau_knee_joint = 16*t_knee
+knee_motor_tracks: hip_plus_knee
+foot_contact_sphere: {center_in_foot_frame_m: [0.0265, 0.0, -0.0974], radius_m: 0.0127}

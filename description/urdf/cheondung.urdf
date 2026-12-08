@@ -1,0 +1,327 @@
+<?xml version="1.0"?>
+<!-- Cheondung quadruped. Generated from cheondung_end_f_b.step. q = 0 is the CAD standing pose.
+     Units m / kg. Frames are axis-aligned with CAD (x forward, y left, z up).
+     Knee joint = shank angle relative to thigh (q2). The knee motor drives the absolute shank angle q1 + q2 (16:1).
+     Mimic joints close the two parallelograms: crank +q2, rodBE -q2, rodCF +q2, foot -q2.
+     Joint limits come from the clamps in can_do_lg_sync.py (wpos0 -45..179, wpos1 22..134, wpos2 -35..35 deg).
+     Efforts are PLACEHOLDERS (20 A current limit). -->
+<robot name="cheondung">
+  <link name="base">
+    <inertial><origin xyz="-0.04425 -0.0003 0.0623" rpy="0 0 0"/><mass value="5.9344"/>
+      <inertia ixx="0.01923" ixy="-6.976e-05" ixz="0.008463" iyy="0.1498" iyz="3.966e-05" izz="0.1503"/></inertial>
+    <visual><geometry><mesh filename="../meshes/base.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0200234 1.6693e-05 0.0537482" rpy="0 0 0"/><geometry><box size="0.572938 0.171175 0.18017"/></geometry></collision>
+  </link>
+  <link name="FR_hip">
+    <inertial><origin xyz="-0.0364 -0.0108 -0.0001" rpy="0 0 0"/><mass value="0.8464"/>
+      <inertia ixx="0.0006506" ixy="-1.59e-05" ixz="6.992e-06" iyy="0.001792" iyz="2.321e-06" izz="0.001813"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FR_hip.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0397995 -0.0127334 3.1773e-05" rpy="0 0 0"/><geometry><box size="0.181114 0.0965003 0.094"/></geometry></collision>
+  </link>
+  <link name="FR_thigh">
+    <inertial><origin xyz="0.0109 0.015 -0.0207" rpy="0 0 0"/><mass value="0.1947"/>
+      <inertia ixx="0.0004142" ixy="3.303e-05" ixz="9.455e-05" iyy="0.0004402" iyz="-6.308e-05" izz="0.0001829"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FR_thigh.stl"/></geometry></visual>
+    <collision><origin xyz="0.00649827 0.00671961 -0.0396529" rpy="0 0 0"/><geometry><box size="0.0983138 0.0620053 0.164712"/></geometry></collision>
+  </link>
+  <link name="FR_crank">
+    <inertial><origin xyz="-0.0033 0.0198 0.0006" rpy="0 0 0"/><mass value="0.0698"/>
+      <inertia ixx="5.302e-05" ixy="-4.641e-06" ixz="-2.114e-06" iyy="3.101e-05" iyz="1.012e-06" izz="5.851e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FR_crank.stl"/></geometry></visual>
+  </link>
+  <link name="FR_rodBE">
+    <inertial><origin xyz="0.0179 0 -0.0518" rpy="0 0 0"/><mass value="0.0648"/>
+      <inertia ixx="5.236e-05" ixy="-6.083e-09" ixz="1.661e-05" iyy="5.442e-05" iyz="-4.145e-09" izz="9.868e-06"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FR_rodBE.stl"/></geometry></visual>
+  </link>
+  <link name="FR_rodCF">
+    <inertial><origin xyz="-0.0309 -0.0004 -0.0106" rpy="0 0 0"/><mass value="0.0073"/>
+      <inertia ixx="1.718e-06" ixy="8.574e-08" ixz="-3.59e-06" iyy="1.176e-05" iyz="2.952e-08" izz="1.091e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FR_rodCF.stl"/></geometry></visual>
+  </link>
+  <link name="FR_shank">
+    <inertial><origin xyz="-0.0364 0 -0.0163" rpy="0 0 0"/><mass value="0.0629"/>
+      <inertia ixx="2.062e-05" ixy="-7.5e-08" ixz="-2.475e-05" iyy="0.000102" iyz="-2.444e-09" izz="0.0001002"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FR_shank.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0413016 -3.30666e-05 -0.016446" rpy="0 0 0"/><geometry><box size="0.128117 0.0533 0.0599907"/></geometry></collision>
+  </link>
+  <link name="FR_foot">
+    <inertial><origin xyz="0.0018 -0.0001 -0.0131" rpy="0 0 0"/><mass value="0.0383"/>
+      <inertia ixx="9.7e-05" ixy="-1.545e-09" ixz="2.71e-05" iyy="0.000105" iyz="1.003e-09" izz="1.118e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FR_foot.stl"/></geometry></visual>
+    <collision name="FR_foot_contact"><origin xyz="0.0265 0 -0.0974" rpy="0 0 0"/><geometry><sphere radius="0.0127"/></geometry></collision>
+  </link>
+  <joint name="FR_roll_joint" type="revolute">
+    <parent link="base"/><child link="FR_hip"/>
+    <origin xyz="0.15075 -0.0495 0" rpy="0 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="-0.6109" upper="0.6109" effort="16.56" velocity="23.21"/>
+  </joint>
+  <joint name="FR_hip_joint" type="revolute">
+    <parent link="FR_hip"/><child link="FR_thigh"/>
+    <origin xyz="0 -0.0842 0" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-2.025" upper="1.885" effort="25.6" velocity="15.11"/>
+  </joint>
+  <joint name="FR_knee_joint" type="revolute">
+    <parent link="FR_thigh"/><child link="FR_shank"/>
+    <origin xyz="0.0358 0 -0.104" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-0.7679" upper="1.187" effort="20.48" velocity="18.89"/>
+  </joint>
+  <joint name="FR_foot_joint" type="revolute">
+    <parent link="FR_shank"/><child link="FR_foot"/>
+    <origin xyz="-0.0898 0 -0.0309" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="FR_knee_joint" multiplier="-1" offset="0"/>
+  </joint>
+  <joint name="FR_crank_joint" type="revolute">
+    <parent link="FR_thigh"/><child link="FR_crank"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="FR_knee_joint" multiplier="1" offset="0"/>
+  </joint>
+  <joint name="FR_rodBE_joint" type="revolute">
+    <parent link="FR_crank"/><child link="FR_rodBE"/>
+    <origin xyz="-0.0245 0 -0.0084" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="FR_knee_joint" multiplier="-1" offset="0"/>
+  </joint>
+  <joint name="FR_rodCF_joint" type="revolute">
+    <parent link="FR_thigh"/><child link="FR_rodCF"/>
+    <origin xyz="0.0209 0 -0.0605" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="FR_knee_joint" multiplier="1" offset="0"/>
+  </joint>
+  <link name="FL_hip">
+    <inertial><origin xyz="-0.0359 0.011 -0.0001" rpy="0 0 0"/><mass value="0.852"/>
+      <inertia ixx="0.0006554" ixy="6.224e-06" ixz="7.053e-06" iyy="0.00182" iyz="-2.271e-06" izz="0.001843"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FL_hip.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0397995 0.0127668 3.1773e-05" rpy="0 0 0"/><geometry><box size="0.181114 0.0965003 0.094"/></geometry></collision>
+  </link>
+  <link name="FL_thigh">
+    <inertial><origin xyz="0.0109 -0.0151 -0.0207" rpy="0 0 0"/><mass value="0.1947"/>
+      <inertia ixx="0.0004142" ixy="-3.303e-05" ixz="9.455e-05" iyy="0.0004402" iyz="6.308e-05" izz="0.0001829"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FL_thigh.stl"/></geometry></visual>
+    <collision><origin xyz="0.00649827 -0.00678622 -0.0396529" rpy="0 0 0"/><geometry><box size="0.0983138 0.0620053 0.164712"/></geometry></collision>
+  </link>
+  <link name="FL_crank">
+    <inertial><origin xyz="-0.0033 -0.0198 0.0006" rpy="0 0 0"/><mass value="0.0698"/>
+      <inertia ixx="5.302e-05" ixy="4.641e-06" ixz="-2.114e-06" iyy="3.101e-05" iyz="-1.012e-06" izz="5.851e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FL_crank.stl"/></geometry></visual>
+  </link>
+  <link name="FL_rodBE">
+    <inertial><origin xyz="0.0179 0 -0.0518" rpy="0 0 0"/><mass value="0.0648"/>
+      <inertia ixx="5.236e-05" ixy="6.083e-09" ixz="1.661e-05" iyy="5.442e-05" iyz="4.145e-09" izz="9.868e-06"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FL_rodBE.stl"/></geometry></visual>
+  </link>
+  <link name="FL_rodCF">
+    <inertial><origin xyz="-0.0309 0.0003 -0.0106" rpy="0 0 0"/><mass value="0.0073"/>
+      <inertia ixx="1.718e-06" ixy="-8.572e-08" ixz="-3.589e-06" iyy="1.176e-05" iyz="-2.952e-08" izz="1.091e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FL_rodCF.stl"/></geometry></visual>
+  </link>
+  <link name="FL_shank">
+    <inertial><origin xyz="-0.0364 -0.0001 -0.0163" rpy="0 0 0"/><mass value="0.0629"/>
+      <inertia ixx="2.063e-05" ixy="8.887e-08" ixz="-2.476e-05" iyy="0.000102" iyz="8.66e-09" izz="0.0001003"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FL_shank.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0413016 -3.35462e-05 -0.016446" rpy="0 0 0"/><geometry><box size="0.128117 0.0533 0.0599907"/></geometry></collision>
+  </link>
+  <link name="FL_foot">
+    <inertial><origin xyz="0.0018 0 -0.0131" rpy="0 0 0"/><mass value="0.0383"/>
+      <inertia ixx="9.7e-05" ixy="1.545e-09" ixz="2.71e-05" iyy="0.000105" iyz="-1.003e-09" izz="1.118e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/FL_foot.stl"/></geometry></visual>
+    <collision name="FL_foot_contact"><origin xyz="0.0265 0 -0.0974" rpy="0 0 0"/><geometry><sphere radius="0.0127"/></geometry></collision>
+  </link>
+  <joint name="FL_roll_joint" type="revolute">
+    <parent link="base"/><child link="FL_hip"/>
+    <origin xyz="0.15075 0.0495 0" rpy="0 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="-0.6109" upper="0.6109" effort="16.56" velocity="23.21"/>
+  </joint>
+  <joint name="FL_hip_joint" type="revolute">
+    <parent link="FL_hip"/><child link="FL_thigh"/>
+    <origin xyz="0 0.0843 0" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-2.025" upper="1.885" effort="25.6" velocity="15.11"/>
+  </joint>
+  <joint name="FL_knee_joint" type="revolute">
+    <parent link="FL_thigh"/><child link="FL_shank"/>
+    <origin xyz="0.0358 0 -0.104" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-0.7679" upper="1.187" effort="20.48" velocity="18.89"/>
+  </joint>
+  <joint name="FL_foot_joint" type="revolute">
+    <parent link="FL_shank"/><child link="FL_foot"/>
+    <origin xyz="-0.0898 0 -0.0309" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="FL_knee_joint" multiplier="-1" offset="0"/>
+  </joint>
+  <joint name="FL_crank_joint" type="revolute">
+    <parent link="FL_thigh"/><child link="FL_crank"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="FL_knee_joint" multiplier="1" offset="0"/>
+  </joint>
+  <joint name="FL_rodBE_joint" type="revolute">
+    <parent link="FL_crank"/><child link="FL_rodBE"/>
+    <origin xyz="-0.0245 0 -0.0084" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="FL_knee_joint" multiplier="-1" offset="0"/>
+  </joint>
+  <joint name="FL_rodCF_joint" type="revolute">
+    <parent link="FL_thigh"/><child link="FL_rodCF"/>
+    <origin xyz="0.0209 0 -0.0605" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="FL_knee_joint" multiplier="1" offset="0"/>
+  </joint>
+  <link name="RR_hip">
+    <inertial><origin xyz="-0.0357 -0.0112 0.0001" rpy="0 0 0"/><mass value="0.8555"/>
+      <inertia ixx="0.0006709" ixy="-4.479e-05" ixz="1.529e-05" iyy="0.001826" iyz="8.648e-06" izz="0.00186"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RR_hip.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0297773 -0.0127334 3.1773e-05" rpy="0 0 0"/><geometry><box size="0.18207 0.0965003 0.094"/></geometry></collision>
+  </link>
+  <link name="RR_thigh">
+    <inertial><origin xyz="0.0109 0.015 -0.0207" rpy="0 0 0"/><mass value="0.1947"/>
+      <inertia ixx="0.0004142" ixy="3.303e-05" ixz="9.455e-05" iyy="0.0004402" iyz="-6.308e-05" izz="0.0001829"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RR_thigh.stl"/></geometry></visual>
+    <collision><origin xyz="0.00649827 0.00671961 -0.0396529" rpy="0 0 0"/><geometry><box size="0.0983138 0.0620053 0.164712"/></geometry></collision>
+  </link>
+  <link name="RR_crank">
+    <inertial><origin xyz="-0.0033 0.0198 0.0006" rpy="0 0 0"/><mass value="0.0698"/>
+      <inertia ixx="5.302e-05" ixy="-4.641e-06" ixz="-2.114e-06" iyy="3.101e-05" iyz="1.012e-06" izz="5.851e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RR_crank.stl"/></geometry></visual>
+  </link>
+  <link name="RR_rodBE">
+    <inertial><origin xyz="0.0179 0 -0.0518" rpy="0 0 0"/><mass value="0.0648"/>
+      <inertia ixx="5.236e-05" ixy="-6.083e-09" ixz="1.661e-05" iyy="5.442e-05" iyz="-4.145e-09" izz="9.868e-06"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RR_rodBE.stl"/></geometry></visual>
+  </link>
+  <link name="RR_rodCF">
+    <inertial><origin xyz="-0.0309 -0.0004 -0.0106" rpy="0 0 0"/><mass value="0.0073"/>
+      <inertia ixx="1.718e-06" ixy="8.574e-08" ixz="-3.59e-06" iyy="1.176e-05" iyz="2.952e-08" izz="1.091e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RR_rodCF.stl"/></geometry></visual>
+  </link>
+  <link name="RR_shank">
+    <inertial><origin xyz="-0.0357 0.0003 -0.016" rpy="0 0 0"/><mass value="0.0641"/>
+      <inertia ixx="2.162e-05" ixy="-7.593e-07" ixz="-2.546e-05" iyy="0.0001039" iyz="-3.091e-07" izz="0.0001025"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RR_shank.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0413016 -3.30666e-05 -0.016446" rpy="0 0 0"/><geometry><box size="0.128117 0.0533 0.0599907"/></geometry></collision>
+  </link>
+  <link name="RR_foot">
+    <inertial><origin xyz="0.0018 -0.0001 -0.0131" rpy="0 0 0"/><mass value="0.0383"/>
+      <inertia ixx="9.7e-05" ixy="-1.545e-09" ixz="2.71e-05" iyy="0.000105" iyz="1.003e-09" izz="1.118e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RR_foot.stl"/></geometry></visual>
+    <collision name="RR_foot_contact"><origin xyz="0.0265 0 -0.0974" rpy="0 0 0"/><geometry><sphere radius="0.0127"/></geometry></collision>
+  </link>
+  <joint name="RR_roll_joint" type="revolute">
+    <parent link="base"/><child link="RR_hip"/>
+    <origin xyz="-0.15075 -0.0495 0" rpy="0 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="-0.6109" upper="0.6109" effort="16.56" velocity="23.21"/>
+  </joint>
+  <joint name="RR_hip_joint" type="revolute">
+    <parent link="RR_hip"/><child link="RR_thigh"/>
+    <origin xyz="0 -0.0842 0" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-2.025" upper="1.885" effort="25.6" velocity="15.11"/>
+  </joint>
+  <joint name="RR_knee_joint" type="revolute">
+    <parent link="RR_thigh"/><child link="RR_shank"/>
+    <origin xyz="0.0358 0 -0.104" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-0.7679" upper="1.187" effort="20.48" velocity="18.89"/>
+  </joint>
+  <joint name="RR_foot_joint" type="revolute">
+    <parent link="RR_shank"/><child link="RR_foot"/>
+    <origin xyz="-0.0898 0 -0.0309" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="RR_knee_joint" multiplier="-1" offset="0"/>
+  </joint>
+  <joint name="RR_crank_joint" type="revolute">
+    <parent link="RR_thigh"/><child link="RR_crank"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="RR_knee_joint" multiplier="1" offset="0"/>
+  </joint>
+  <joint name="RR_rodBE_joint" type="revolute">
+    <parent link="RR_crank"/><child link="RR_rodBE"/>
+    <origin xyz="-0.0245 0 -0.0084" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="RR_knee_joint" multiplier="-1" offset="0"/>
+  </joint>
+  <joint name="RR_rodCF_joint" type="revolute">
+    <parent link="RR_thigh"/><child link="RR_rodCF"/>
+    <origin xyz="0.0209 0 -0.0605" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="RR_knee_joint" multiplier="1" offset="0"/>
+  </joint>
+  <link name="RL_hip">
+    <inertial><origin xyz="-0.0347 0.011 -0.0001" rpy="0 0 0"/><mass value="0.8522"/>
+      <inertia ixx="0.0006563" ixy="1.544e-05" ixz="7.416e-06" iyy="0.001826" iyz="-2.271e-06" izz="0.001849"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RL_hip.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0297773 0.0127668 3.1773e-05" rpy="0 0 0"/><geometry><box size="0.18207 0.0965003 0.094"/></geometry></collision>
+  </link>
+  <link name="RL_thigh">
+    <inertial><origin xyz="0.0105 -0.0137 -0.0199" rpy="0 0 0"/><mass value="0.2022"/>
+      <inertia ixx="0.0004309" ixy="-2.958e-05" ixz="9.644e-05" iyy="0.0004494" iyz="5.735e-05" izz="0.000197"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RL_thigh.stl"/></geometry></visual>
+    <collision><origin xyz="0.00649827 -0.00628622 -0.0396529" rpy="0 0 0"/><geometry><box size="0.0983138 0.0630053 0.164712"/></geometry></collision>
+  </link>
+  <link name="RL_crank">
+    <inertial><origin xyz="-0.0033 -0.0202 0.0006" rpy="0 0 0"/><mass value="0.0692"/>
+      <inertia ixx="5.183e-05" ixy="4.73e-06" ixz="-2.116e-06" iyy="3.096e-05" iyz="-1.026e-06" izz="5.732e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RL_crank.stl"/></geometry></visual>
+  </link>
+  <link name="RL_rodBE">
+    <inertial><origin xyz="0.0179 0 -0.0518" rpy="0 0 0"/><mass value="0.0648"/>
+      <inertia ixx="5.236e-05" ixy="6.083e-09" ixz="1.661e-05" iyy="5.442e-05" iyz="4.145e-09" izz="9.868e-06"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RL_rodBE.stl"/></geometry></visual>
+  </link>
+  <link name="RL_rodCF">
+    <inertial><origin xyz="-0.0309 0.0003 -0.0106" rpy="0 0 0"/><mass value="0.0073"/>
+      <inertia ixx="1.718e-06" ixy="-8.572e-08" ixz="-3.589e-06" iyy="1.176e-05" iyz="-2.952e-08" izz="1.091e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RL_rodCF.stl"/></geometry></visual>
+  </link>
+  <link name="RL_shank">
+    <inertial><origin xyz="-0.0364 -0.0001 -0.0163" rpy="0 0 0"/><mass value="0.0629"/>
+      <inertia ixx="2.063e-05" ixy="8.887e-08" ixz="-2.476e-05" iyy="0.000102" iyz="8.66e-09" izz="0.0001003"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RL_shank.stl"/></geometry></visual>
+    <collision><origin xyz="-0.0413016 -3.35462e-05 -0.016446" rpy="0 0 0"/><geometry><box size="0.128117 0.0533 0.0599907"/></geometry></collision>
+  </link>
+  <link name="RL_foot">
+    <inertial><origin xyz="0.0018 0 -0.0131" rpy="0 0 0"/><mass value="0.0383"/>
+      <inertia ixx="9.7e-05" ixy="1.545e-09" ixz="2.71e-05" iyy="0.000105" iyz="-1.003e-09" izz="1.118e-05"/></inertial>
+    <visual><geometry><mesh filename="../meshes/RL_foot.stl"/></geometry></visual>
+    <collision name="RL_foot_contact"><origin xyz="0.0265 0 -0.0974" rpy="0 0 0"/><geometry><sphere radius="0.0127"/></geometry></collision>
+  </link>
+  <joint name="RL_roll_joint" type="revolute">
+    <parent link="base"/><child link="RL_hip"/>
+    <origin xyz="-0.15075 0.0495 0" rpy="0 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="-0.6109" upper="0.6109" effort="16.56" velocity="23.21"/>
+  </joint>
+  <joint name="RL_hip_joint" type="revolute">
+    <parent link="RL_hip"/><child link="RL_thigh"/>
+    <origin xyz="0 0.0843 0" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-2.025" upper="1.885" effort="25.6" velocity="15.11"/>
+  </joint>
+  <joint name="RL_knee_joint" type="revolute">
+    <parent link="RL_thigh"/><child link="RL_shank"/>
+    <origin xyz="0.0358 0 -0.104" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-0.7679" upper="1.187" effort="20.48" velocity="18.89"/>
+  </joint>
+  <joint name="RL_foot_joint" type="revolute">
+    <parent link="RL_shank"/><child link="RL_foot"/>
+    <origin xyz="-0.0898 0 -0.0309" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="RL_knee_joint" multiplier="-1" offset="0"/>
+  </joint>
+  <joint name="RL_crank_joint" type="revolute">
+    <parent link="RL_thigh"/><child link="RL_crank"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="RL_knee_joint" multiplier="1" offset="0"/>
+  </joint>
+  <joint name="RL_rodBE_joint" type="revolute">
+    <parent link="RL_crank"/><child link="RL_rodBE"/>
+    <origin xyz="-0.0245 0 -0.0084" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="RL_knee_joint" multiplier="-1" offset="0"/>
+  </joint>
+  <joint name="RL_rodCF_joint" type="revolute">
+    <parent link="RL_thigh"/><child link="RL_rodCF"/>
+    <origin xyz="0.0209 0 -0.0605" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3.14" upper="3.14" effort="0" velocity="100"/>
+    <mimic joint="RL_knee_joint" multiplier="1" offset="0"/>
+  </joint>
+</robot>

@@ -1,0 +1,12 @@
+[Unit]
+Description=Cheondung: keep the static robot-link address 10.0.0.2/24 on eth0 (NetworkManager 1.10 adds it only after DHCP)
+
+After=NetworkManager.service
+
+[Service]
+ExecStart=/bin/sh /home/kj/depth/robot_link_addr.sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

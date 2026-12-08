@@ -1,0 +1,13 @@
+[Unit]
+Description=Cheondung depth pipeline (D415 + D405 -> encoder -> latent to the Pi 10.0.0.1:5606)
+After=multi-user.target
+
+[Service]
+User=kj
+WorkingDirectory=/home/kj/depth
+ExecStart=/usr/bin/python3 -u /home/kj/depth/depth_pipeline.py --engine /home/kj/enc_test/test_encoder_fp16.engine --report 60 --exit-on-loss
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
