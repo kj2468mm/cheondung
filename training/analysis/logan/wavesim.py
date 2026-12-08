@@ -1,7 +1,9 @@
-# Same wave metrics from the sim eval (C:/IsaacLab/scripts/emote_eval_wave_e6_11324.npz) to compare with wave.py.
+# Same wave metrics from the sim eval (<IsaacLab>/scripts/emote_eval_wave_e6_11324.npz) to compare with wave.py.
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import numpy as np, math
 exec(open('wave.py').read().split('out=[]')[0])
-d=np.load('C:/IsaacLab/scripts/emote_eval_wave_e6_11324.npz')
+d=np.load(f'{_cp.ISAAC_SCRIPTS}/emote_eval_wave_e6_11324.npz')
 md=d['wave_mode']; tt=d['wave_t']; dq=d['wave_dq']; ori=d['wave_ori']
 act=(md==0)&(d['wave_phase']>0)
 print('sim active samples',act.sum(), 't range',tt[act].min(),tt[act].max())

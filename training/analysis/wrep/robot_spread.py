@@ -1,6 +1,8 @@
 # Robot-vs-robot spread of the same metrics (two disjoint log groups), as the floor for the sim distance
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import sys, io, contextlib, numpy as np
-sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/wrep'); sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/logan')
+sys.path.insert(0, f'{_cp.WREP}'); sys.path.insert(0, f'{_cp.LOGAN}')
 import fullcmp as F
 from anlib import load
 with contextlib.redirect_stdout(io.StringIO()):

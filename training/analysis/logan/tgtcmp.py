@@ -1,4 +1,6 @@
 # At measured touchdowns, compare target-foot path (FK of joint targets) with measured foot path: robot vs sim variants
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import numpy as np, io, contextlib
 with contextlib.redirect_stdout(io.StringIO()):
     import varcmp as V
@@ -40,7 +42,7 @@ for base in ['rl_log_20261130_190147', 'rl_log_20261130_191318', 'rl_log_2026120
     run(q, tgt, qd, g, valid, acc)
 show('ROBOT', acc)
 for tag in ['Id2', 'IdHK2', 'IdS2']:
-    d = np.load(f'C:/IsaacLab/scripts/sim_log_s2r9b29600_{tag}_r.npz'); T, N = d['q'].shape[:2]; acc = acc_new()
+    d = np.load(f'{_cp.ISAAC_SCRIPTS}/sim_log_s2r9b29600_{tag}_r.npz'); T, N = d['q'].shape[:2]; acc = acc_new()
     for r in range(N):
         cmd = d['cmd'][:, r]
         m = (cmd[:, 0] >= V.BIN[0]) & (cmd[:, 0] < V.BIN[1]) & (np.abs(cmd[:, 1]) < 0.05) & (np.abs(cmd[:, 2]) < 0.1)

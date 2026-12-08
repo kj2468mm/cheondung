@@ -1,6 +1,8 @@
 # Wave emote on the robot (12-01 logs 144520, 160314) vs the reference keyframes: joint RMS error, FR roll swing range, body pitch, per-stage error. Other wave*.py / roll.py exec the top of this file.
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import numpy as np, math, sys
-sys.path.insert(0,'C:/IsaacLab/source/isaaclab_tasks/isaaclab_tasks/core/velocity/config/cheondung')
+sys.path.insert(0,f'{_cp.ISAAC_CFG}')
 from anlib import load, NAMES
 D2R=math.pi/180
 def _q(fl,fr,rl,rr): return np.array([a*D2R for leg in (fl,fr,rl,rr) for a in leg])

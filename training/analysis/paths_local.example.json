@@ -1,0 +1,5 @@
+{
+ "isaaclab": "/path/to/IsaacLab",
+ "robot_logs": "/path/to/robot_logs",
+ "cache": "/path/to/cache"
+}

@@ -1,6 +1,6 @@
 """Show the progress of the librealsense build on the Jetson (~/rs_build) in the terminal. Read-only.
 
-Run: python C:/Users/user/Downloads/cheondung_tools/scripts/jetson/build_watch.py [poll seconds, default 10]
+Run: python robot/jetson/build_watch.py [poll seconds, default 10]
 Redraws every second; asks the Jetson over ssh every poll period (step from ~/rs_build/STATE, make percentage and
 last line from ~/rs_build/build.log). The percentage counts compiled files, not time, so the ETA is rough.
 """

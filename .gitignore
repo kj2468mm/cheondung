@@ -5,3 +5,4 @@ logs/
 rl_log_*.npz
 .DS_Store
 Thumbs.db
+paths_local.json

@@ -17,7 +17,7 @@ from .actuators import CheondungMotorCfg
 # Path to cheondung.urdf (override with the CHEONDUNG_URDF environment variable).
 CHEONDUNG_URDF = os.environ.get(
     "CHEONDUNG_URDF",
-    r"C:\Users\user\Downloads\cheondung_description\cheondung_description\urdf\cheondung.urdf",
+    os.path.join(os.path.expanduser("~"), "cheondung", "description", "urdf", "cheondung.urdf"),
 )
 
 LEGS = ("FL", "FR", "RL", "RR")

@@ -1,6 +1,8 @@
 # Walking-replay analysis: robot vs sim (fixed base, same joint targets) foot path at robot touchdowns, per set
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import sys, glob, os, io, contextlib, json, numpy as np
-sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/logan')
+sys.path.insert(0, f'{_cp.LOGAN}')
 with contextlib.redirect_stdout(io.StringIO()):
     import varcmp as V
 HB = np.radians([7.7, 0.7, 5.0]) / 2  # half backlash roll, hip, knee(motor)
@@ -56,16 +58,16 @@ def swing_rmse(qs, qr, ev):
 def run(round_tag, arms, logs=('190147', '191318', '011449')):
     res = {}
     for lg in logs:
-        d = np.load(f'C:/IsaacLab/scripts/walkrep_{lg}.npz')
+        d = np.load(f'{_cp.ISAAC_SCRIPTS}/walkrep_{lg}.npz')
         ev = events(d)
         rob = leg_metrics(d['q'], d['g'], ev)
         res.setdefault('ROBOT', []).append((rob, np.zeros(3)))
         for arm in arms:
-            p = f'C:/IsaacLab/scripts/chirp_replay_wrep_{lg}_a{arm}_{round_tag}.npz'
+            p = f'{_cp.ISAAC_SCRIPTS}/chirp_replay_wrep_{lg}_a{arm}_{round_tag}.npz'
             if not os.path.exists(p): continue
             r = np.load(p); qs = r['q_sim']
-            sets = json.load(open(f'C:/IsaacLab/scripts/wrep_sets_{round_tag}.json')) if os.path.exists(
-                f'C:/IsaacLab/scripts/wrep_sets_{round_tag}.json') else json.load(open(f'C:/IsaacLab/scripts/wrep_sets_{round_tag}.json'))
+            sets = json.load(open(f'{_cp.ISAAC_SCRIPTS}/wrep_sets_{round_tag}.json')) if os.path.exists(
+                f'{_cp.ISAAC_SCRIPTS}/wrep_sets_{round_tag}.json') else json.load(open(f'{_cp.ISAAC_SCRIPTS}/wrep_sets_{round_tag}.json'))
             tprev = np.vstack([d['tgt'][:1], d['tgt'][:-1]])
             for k, st in enumerate(sets):
                 bl = st.get('backlash', [0, 0, 0])[0] / 7.7

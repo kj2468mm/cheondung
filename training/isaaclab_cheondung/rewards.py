@@ -840,3 +840,44 @@ def swing_apex_floor(
     st["max"] = torch.where(in_contact, tip_z, torch.maximum(st["max"], tip_z))
     st["lift"] = torch.where(in_contact, tip_z, st["lift"])
     return cost * _is_moving(env, command_name, lin_threshold, yaw_threshold)
+
+
+def swing_descent_near_ground(
+    env: ManagerBasedRLEnv,
+    asset_cfg: SceneEntityCfg,
+    sensor_cfg: SceneEntityCfg,
+    command_name: str,
+    band: float = 0.03,
+    ramp_steps: int = 0,
+    lin_threshold: float = 0.1,
+    yaw_threshold: float = 0.1,
+) -> torch.Tensor:
+    """Downward foot speed in the last ``band`` metres of the swing (S2R11o): sum of w * down^2 over the swing feet.
+
+    ``touchdown_velocity`` charges the speed at the single step before contact; the policy lowered that number by
+    sweeping the foot backwards / lowering the swing instead of slowing the descent. This term charges the vertical
+    speed over the whole final approach: w = 1 - h / band for a swing foot whose tip is h above the ground it lifted
+    off from (w = 1 below it, 0 above the band), only while the tip moves down. On stairs the landing ground differs
+    from the lift-off ground, so the band is only approximate there. ``asset_cfg`` and ``sensor_cfg`` = the four
+    feet in the same order. ``ramp_steps`` > 0 scales the cost from 0 to 1 after the (re)start. Only while a
+    translation or rotation is commanded.
+    """
+    asset = env.scene[asset_cfg.name]
+    sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
+    pos = asset.data.body_pos_w.torch[:, asset_cfg.body_ids]
+    quat = asset.data.body_quat_w.torch[:, asset_cfg.body_ids]
+    offset = torch.tensor(FOOT_SPHERE_CENTER, device=pos.device).expand(pos.shape[0], pos.shape[1], 3)
+    center = pos + math_utils.quat_apply(quat.reshape(-1, 4), offset.reshape(-1, 3)).reshape(pos.shape)
+    tip_z = center[..., 2] - FOOT_SPHERE_RADIUS
+    lift = env.__dict__.get("_cheondung_descent_lift")
+    if lift is None or lift.shape != tip_z.shape:
+        lift = tip_z.clone()
+    in_contact = sensor.data.current_contact_time.torch[:, sensor_cfg.body_ids] > 0.0
+    lift = torch.where(in_contact, tip_z, lift)
+    env.__dict__["_cheondung_descent_lift"] = lift
+    down = torch.clamp(-asset.data.body_lin_vel_w.torch[:, asset_cfg.body_ids, 2], min=0.0)
+    w = torch.clamp(1.0 - (tip_z - lift) / band, min=0.0, max=1.0) * (~in_contact).float()
+    cost = torch.sum(w * torch.square(down), dim=1)
+    if ramp_steps > 0:
+        cost = cost * min(float(env.common_step_counter) / float(ramp_steps), 1.0)
+    return cost * _is_moving(env, command_name, lin_threshold, yaw_threshold)

@@ -1,6 +1,8 @@
 # Summarize today's walking logs and look for the stale sensor at the end (E3)
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import glob, re, numpy as np
-D = 'C:/Users/user/Downloads/cheondung_pi_rl/logs/'
+D = f'{_cp.ROBOT_LOGS}/'
 NAMES = [f'{g}_{j}' for g in ('FL', 'FR', 'RL', 'RR') for j in ('roll', 'hip', 'knee')]
 NODE = [0x019, 0x014, 0x015, 0x018, 0x016, 0x017, 0x021, 0x010, 0x011, 0x020, 0x012, 0x013]
 ONCE = {'iq_nodes_policy'}

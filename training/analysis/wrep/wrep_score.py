@@ -1,6 +1,8 @@
 # Combined walking-replay score per (set, armature): touchdown metrics, descent timing, joint RMSE; plus chirp RMSE
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import sys, os, json, io, contextlib, numpy as np
-sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/wrep'); sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/logan')
+sys.path.insert(0, f'{_cp.WREP}'); sys.path.insert(0, f'{_cp.LOGAN}')
 from wrep_ana import motor_side, events, leg_metrics, swing_rmse
 from chirp_ana import run as chirp_run
 with contextlib.redirect_stdout(io.StringIO()):
@@ -24,15 +26,15 @@ def timing(hs, hr, ev):
 
 def score(rounds_arms):
     rows = {}; robot = []
-    cache = {lg: np.load(f'C:/IsaacLab/scripts/walkrep_{lg}.npz') for lg in LOGS}
+    cache = {lg: np.load(f'{_cp.ISAAC_SCRIPTS}/walkrep_{lg}.npz') for lg in LOGS}
     evs = {lg: events(cache[lg]) for lg in LOGS}
     for lg in LOGS:
         robot.append(leg_metrics(cache[lg]['q'], cache[lg]['g'], evs[lg]))
     for rnd, arms in rounds_arms:
-        sets = json.load(open(f'C:/IsaacLab/scripts/wrep_sets_{rnd}.json'))
+        sets = json.load(open(f'{_cp.ISAAC_SCRIPTS}/wrep_sets_{rnd}.json'))
         for arm in arms:
             for lg in LOGS:
-                p = f'C:/IsaacLab/scripts/chirp_replay_wrep_{lg}_a{arm}_{rnd}.npz'
+                p = f'{_cp.ISAAC_SCRIPTS}/chirp_replay_wrep_{lg}_a{arm}_{rnd}.npz'
                 if not os.path.exists(p): continue
                 d = cache[lg]; ev = evs[lg]; qs = np.load(p)['q_sim']
                 tprev = np.vstack([d['tgt'][:1], d['tgt'][:-1]]); hr = hz(d['q'], d['g'])

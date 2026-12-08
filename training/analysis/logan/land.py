@@ -1,4 +1,6 @@
 # Touchdown diagnosis: foot approach speed relative to the ground at touchdown, robot vs sim (same FK method)
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import numpy as np
 from anlib import load, NODE
 from foot import feet, LEGS
@@ -89,7 +91,7 @@ for name, rows in robot_iq.items():
     print(f'  {name:18s} ' + ' | '.join(f'{L} peak {np.median(rows[rows[:,0]==li,1]):4.1f} (p90 {np.percentile(rows[rows[:,0]==li,1],90):4.1f}) pre {np.median(rows[rows[:,0]==li,2]):4.1f} n{(rows[:,0]==li).sum()}' for li, L in enumerate(LEGS) if (rows[:,0]==li).sum() > 5))
 
 # ---------------- sim (same FK method + ground truth) ----------------
-d = np.load('C:/IsaacLab/scripts/sim_log_s2r9b2id2_29600_r.npz')
+d = np.load(f'{_cp.ISAAC_SCRIPTS}/sim_log_s2r9b2id2_29600_r.npz')
 T, N = d['q'].shape[:2]
 cmd = d['cmd']; qe = d['q_enc']; qdd = d['qd']; g = d['g']; fz = d['foot_z']; ct = d['contact'] > 0.5; tau = d['tau']
 P = feet(qe.reshape(-1, 12)).reshape(T, N, 4, 3); V = feet_vel(qe.reshape(-1, 12), qdd.reshape(-1, 12)).reshape(T, N, 4, 3)

@@ -1,9 +1,11 @@
 # Round report: touchdown metrics + speed tracking (matched env sim_log) and terrain / push ratios vs 29600
 # usage: python3 round_report.py <name>=<simlog_tag>:<terrainM_tag>:<terrain8_tag> ...   (terrain8 may be '-')
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import sys, re, os, numpy as np
-sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/wrep')
+sys.path.insert(0, f'{_cp.WREP}')
 import fullcmp as F
-D = 'C:/IsaacLab/scripts'
+D = f'{_cp.ISAAC_SCRIPTS}'
 
 def tracking(tag):
     d = np.load(f'{D}/sim_log_{tag}_r.npz'); cmd = d['cmd']; v = d['v']; T, N = cmd.shape[:2]; out = []

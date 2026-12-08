@@ -1,4 +1,6 @@
 # Joint tracking lag (q vs tgt cross-correlation) and amplitude ratio during walking: robot vs sim variants
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import sys
 import numpy as np, io, contextlib
 with contextlib.redirect_stdout(io.StringIO()):
@@ -30,7 +32,7 @@ for base in ['rl_log_20261130_190147', 'rl_log_20261130_191318', 'rl_log_2026120
     lag_amp(q, tgt, valid, out)
 show('ROBOT', out)
 for tag in sys.argv[1:] or ['Id2']:
-    d = np.load(f'C:/IsaacLab/scripts/sim_log_s2r9b29600_{tag}_r.npz'); out = {0: [], 1: [], 2: []}
+    d = np.load(f'{_cp.ISAAC_SCRIPTS}/sim_log_s2r9b29600_{tag}_r.npz'); out = {0: [], 1: [], 2: []}
     for r in range(d['q'].shape[1]):
         cmd = d['cmd'][:, r]
         valid = (cmd[:, 0] >= V.BIN[0]) & (cmd[:, 0] < V.BIN[1]) & (np.abs(cmd[:, 2]) < 0.1)

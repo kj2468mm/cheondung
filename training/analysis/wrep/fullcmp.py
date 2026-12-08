@@ -1,6 +1,8 @@
 # Closed-loop sim vs robot: touchdown (angle, overshoot, vz, apex), target-cross -> TD, stance sag, knee error, speed
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import sys, os, pickle, io, contextlib, numpy as np
-sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/logan')
+sys.path.insert(0, f'{_cp.LOGAN}')
 with contextlib.redirect_stdout(io.StringIO()):
     import varcmp as V
 from anlib import load
@@ -34,7 +36,7 @@ def summ(td, acc):
     return out
 
 def robot():
-    cp = 'C:/Users/user/Downloads/cheondung_tools/cache/robot_ref_full.pkl'
+    cp = f'{_cp.CACHE}/robot_ref_full.pkl'
     if os.path.exists(cp): return pickle.load(open(cp, 'rb'))
     td = V.robot_ref(); acc = {k: [] for k in ('tcross', 'height', 'sag', 'ek')}
     for base in ROBOT_LOGS:
@@ -44,8 +46,8 @@ def robot():
     r = summ(td, acc); pickle.dump(r, open(cp, 'wb')); return r
 
 def sim(tag):
-    cp = f'C:/Users/user/Downloads/cheondung_tools/cache/simref_{tag}.pkl'
-    p = f'C:/IsaacLab/scripts/sim_log_{tag}_r.npz'
+    cp = f'{_cp.CACHE}/simref_{tag}.pkl'
+    p = f'{_cp.ISAAC_SCRIPTS}/sim_log_{tag}_r.npz'
     if os.path.exists(cp) and os.path.getmtime(cp) > os.path.getmtime(p): return pickle.load(open(cp, 'rb'))
     td = V.sim_metrics(p); d = np.load(p); acc = {k: [] for k in ('tcross', 'height', 'sag', 'ek')}
     for r in range(d['q'].shape[1]):
@@ -70,5 +72,5 @@ def line(name, s, r=None):
 
 if __name__ == '__main__':
     r = robot(); print(line('ROBOT', r))
-    rows = [(t, sim(t)) for t in sys.argv[1:] if os.path.exists(f'C:/IsaacLab/scripts/sim_log_{t}_r.npz')]
+    rows = [(t, sim(t)) for t in sys.argv[1:] if os.path.exists(f'{_cp.ISAAC_SCRIPTS}/sim_log_{t}_r.npz')]
     for t, s in sorted(rows, key=lambda x: dist(x[1], r)): print(line(t.replace('s2r9b29600_', ''), s, r))

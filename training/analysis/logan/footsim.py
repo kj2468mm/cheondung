@@ -1,6 +1,8 @@
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import numpy as np
 from foot import feet, LEGS
-d = np.load('C:/IsaacLab/scripts/sim_log_s2r9b2id2_29600_r.npz')
+d = np.load(f'{_cp.ISAAC_SCRIPTS}/sim_log_s2r9b2id2_29600_r.npz')
 T, N = d['q'].shape[:2]
 cmd = d['cmd']; qe = d['q_enc']; g = d['g']; fz = d['foot_z']; ct = d['contact']
 print('sim cmd vx levels:', np.unique(np.round(cmd[:, 0, 0], 2)))

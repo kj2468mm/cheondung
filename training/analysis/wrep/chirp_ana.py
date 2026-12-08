@@ -1,13 +1,15 @@
 # Chirp consistency: joint RMSE sim vs robot over the sweeps per set (motor-side approx), relative to set id2
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import sys, os, json, numpy as np
-sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/wrep')
+sys.path.insert(0, f'{_cp.WREP}')
 from wrep_ana import motor_side
 def run(round_tag, arms, sets_path):
     sets = json.load(open(sets_path))
     tab = {}
     for arm in arms:
         for lg in ('181326', '175736', '175932'):
-            p = f'C:/IsaacLab/scripts/chirp_replay_chirp_{lg}_a{arm}_{round_tag}.npz'
+            p = f'{_cp.ISAAC_SCRIPTS}/chirp_replay_chirp_{lg}_a{arm}_{round_tag}.npz'
             if not os.path.exists(p): continue
             r = np.load(p); qs, qr, tgt, seg = r['q_sim'], r['q_real'], r['tgt'], r['seg']
             m = seg >= 0

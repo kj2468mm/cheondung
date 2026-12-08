@@ -1,11 +1,13 @@
 """Show the autoq queue with an ETA for the running job and for the whole queue. Read-only.
 
-Run: python C:/Users/user/Downloads/cheondung_tools/scripts/autoq_helpers/eta_watch.py [resync seconds, default 20]
+Run: python autoq_helpers/eta_watch.py [resync seconds, default 20]
 The screen is redrawn every second with the ETA counted down; every resync period (and at once when the job, the
 runner state or the pending count changes) the ETA is corrected from the files.
 Training jobs: ETA from the rsl_rl log ("Learning iteration a/b", "ETA: h:mm:ss").
 Other jobs: ETA from the duration of the last finished job of the same kind (autoq/done/*.json "seconds").
 """
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import datetime as dt
 import glob
 import json
@@ -14,7 +16,7 @@ import re
 import sys
 import time
 
-Q = "C:/IsaacLab/scripts/autoq"
+Q = f"{_cp.AUTOQ}"
 KINDS = ("smoke", "train", "simlog", "terrainM", "pushM", "terrain8", "push8")
 DEFAULT_S = {"smoke": 60, "train": 6300, "simlog": 210, "terrainM": 65, "pushM": 65, "terrain8": 65, "push8": 55}
 

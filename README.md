@@ -81,9 +81,21 @@ Jetson Nano ── USB3 ── RealSense D415 · D405
 
 ## 상태와 주의
 
-- 진행 중인 개인 프로젝트입니다. 코드에는 개발 PC의 절대 경로(`C:\Users\user\...`, `C:\IsaacLab`)가 남아 있는 곳이 있으니 환경에 맞게 바꿔야 합니다.
+- 진행 중인 개인 프로젝트입니다. 코드에 개발 PC 경로는 들어 있지 않습니다. Isaac Lab 위치와 로그 폴더는 환경 변수나 설정 파일로 지정합니다([`training/README.md`](training/README.md)).
 - 로봇 코드는 이 로봇의 배선·노드 번호·영점에 맞춰져 있습니다. 다른 기체에 그대로 쓰면 위험합니다.
 - 문서 폴더의 글은 작업하면서 쓴 기록이라 이후에 바뀐 내용이 있을 수 있습니다. 최신 내용은 `docs/version_history.md`의 마지막 행들을 기준으로 보세요.
+
+## 라이선스
+
+오픈소스로 공개합니다. 자세한 범위는 [`LICENSES/`](LICENSES/README.md)에 있습니다.
+
+| 대상 | 라이선스 |
+|---|---|
+| 코드 (`robot/`, `training/`) | BSD-3-Clause |
+| 하드웨어 (`hardware/`, `description/`) | CERN-OHL-P-2.0 |
+| 문서·사진·영상 (`docs/`, `media/`) | CC BY 4.0 |
+
+조립 STEP에 들어 있는 구매 부품 모델(RealSense, 모터 등)은 각 제조사의 것이며 위 라이선스 대상이 아닙니다.
 
 ## 출처
 

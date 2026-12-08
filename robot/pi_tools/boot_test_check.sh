@@ -1,6 +1,6 @@
 #!/bin/bash
 # After the "boot without the router" experiment: read the Pi link log and the Jetson service log.
-# Run on the PC (Git Bash): bash C:/Users/user/Downloads/cheondung_tools/scripts/pi/boot_test_check.sh
+# Run on the PC (Git Bash): bash robot/pi_tools/boot_test_check.sh
 echo "===== Pi: newest boot log"
 ssh -o ConnectTimeout=10 pi@192.168.0.19 '
 f=$(ls -t ~/depth_link_log/boot_*.log | head -1); echo $f; ls ~/depth_link_log; head -1 $f

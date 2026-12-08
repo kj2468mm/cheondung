@@ -1,7 +1,7 @@
 #!/bin/bash
-# Stop all autoq work at a given clock time today (KJ 2026-12-09: "stop the whole training schedule at 09:30").
+# Stop all autoq work at a given clock time today.
 # Usage: bash stop_at.sh 0930   -> at 09:30: hold the pending jobs, stop the runner, kill the running job.
-Q=/c/IsaacLab/scripts/autoq
+Q=${CHEONDUNG_ISAACLAB:-$HOME/IsaacLab}/scripts/autoq
 T=${1:-0930}
 until [ "$(date +%H%M)" \> "$T" ] || [ "$(date +%H%M)" = "$T" ]; do sleep 20; done
 date

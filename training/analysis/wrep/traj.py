@@ -1,6 +1,8 @@
 # Median target and foot height / forward position around touchdown (front legs), robot vs sim
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import sys, io, contextlib, numpy as np
-sys.path.insert(0, 'C:/Users/user/Downloads/cheondung_tools/scripts/logan')
+sys.path.insert(0, f'{_cp.LOGAN}')
 with contextlib.redirect_stdout(io.StringIO()):
     import varcmp as V
 from anlib import load
@@ -33,7 +35,7 @@ for base in ['rl_log_20261130_190147', 'rl_log_20261130_191318', 'rl_log_2026120
 mr = table('ROBOT', acc)
 res = {'robot': mr}
 for tag in sys.argv[1:]:
-    d = np.load(f'C:/IsaacLab/scripts/sim_log_{tag}_r.npz'); acc = []
+    d = np.load(f'{_cp.ISAAC_SCRIPTS}/sim_log_{tag}_r.npz'); acc = []
     for r in range(d['q'].shape[1]):
         cmd = d['cmd'][:, r]
         m = (cmd[:, 0] >= 0.45) & (cmd[:, 0] < 0.70) & (np.abs(cmd[:, 1]) < 0.05) & (np.abs(cmd[:, 2]) < 0.1)
@@ -41,4 +43,4 @@ for tag in sys.argv[1:]:
         for i in range(len(m)): k = k + 1 if m[i] else 0; held[i] = k >= 75
         ana(d['q_enc'][:, r], d['qd'][:, r], d['g'][:, r], d['tgt'][:, r], held, acc)
     res[tag] = table(tag, acc)
-np.save('C:/Users/user/Downloads/cheondung_tools/cache/traj.npy', res, allow_pickle=True)
+np.save(f'{_cp.CACHE}/traj.npy', res, allow_pickle=True)

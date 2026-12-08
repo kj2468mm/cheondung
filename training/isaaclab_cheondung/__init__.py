@@ -1204,3 +1204,14 @@ gym.register(
         "default_agent": "rsl_rl",
     },
 )
+
+gym.register(
+    id="Isaac-Velocity-Rough-StudentS2R11o-Cheondung",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.teacher_student_env_cfg:CheondungRoughStudentS2R11oEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:CheondungStudentS2R11oPPORunnerCfg",
+        "default_agent": "rsl_rl",
+    },
+)

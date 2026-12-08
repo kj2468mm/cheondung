@@ -1,4 +1,6 @@
 # Touchdown approach path from the encoder log (rl_odo link FK), velocities relative to the stance diagonal
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import numpy as np, sys, io, contextlib
 with contextlib.redirect_stdout(io.StringIO()):
     from foot import feet, LEGS
@@ -61,7 +63,7 @@ for base in ['rl_log_20261130_190147', 'rl_log_20261130_191318', 'rl_log_2026120
     collect(h, vz, vx, x, valid, rob)
 report(f'ROBOT policy {BIN}', rob)
 
-d = np.load('C:/IsaacLab/scripts/sim_log_s2r9b2id2_29600_r.npz')
+d = np.load(f'{_cp.ISAAC_SCRIPTS}/sim_log_s2r9b2id2_29600_r.npz')
 T, N = d['q'].shape[:2]
 qe, qdd, g, cmd = d['q_enc'], d['qd'], d['g'], d['cmd']
 sim = None
@@ -74,4 +76,4 @@ for r in range(N):
     for i in range(T): run = run + 1 if m[i] else 0; held[i] = run >= 75
     collect(h, vz, vx, x, held, sim)
 report(f'SIM policy {BIN}', sim)
-np.save('C:/Users/user/Downloads/cheondung_tools/cache/land2.npy', {'rob': rob, 'sim': sim}, allow_pickle=True)
+np.save(f'{_cp.CACHE}/land2.npy', {'rob': rob, 'sim': sim}, allow_pickle=True)

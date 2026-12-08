@@ -1,4 +1,6 @@
 # Compare touchdown kinematics of sim logs (actuator variants, policy 29600) against the robot, same FK method
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
+import cheondung_paths as _cp
 import numpy as np, sys, glob, io, contextlib, os
 with contextlib.redirect_stdout(io.StringIO()):
     from foot import feet, LEGS
@@ -103,7 +105,7 @@ if __name__ == '__main__':
         print(f'{tag:12s} ' + (f'd={dd:4.2f} ' if dd is not None else '       ') + ' | '.join(parts))
     line('ROBOT', ref)
     rows = []
-    for p in sorted(glob.glob('C:/IsaacLab/scripts/sim_log_s2r9b*29600*_r.npz')):
+    for p in sorted(glob.glob(f'{_cp.ISAAC_SCRIPTS}/sim_log_s2r9b*29600*_r.npz')):
         tag = os.path.basename(p).replace('sim_log_', '').replace('_r.npz', '').replace('s2r9b29600_', '').replace('s2r9b2id2_29600', 'Id2(old)')
         s = sim_metrics(p); rows.append((dist(s, ref), tag, s))
     for dd, tag, s in sorted(rows): line(tag, s, dd)

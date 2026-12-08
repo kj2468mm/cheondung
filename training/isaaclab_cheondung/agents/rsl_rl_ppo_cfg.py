@@ -560,3 +560,10 @@ class CheondungStudentS2R11nPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
     """S2R round 11n (S2R11m downward touchdown cost + S2R11l backward touchdown cost), same algorithm as S2R9."""
 
     experiment_name = "cheondung_student_s2r11n"
+
+
+@configclass
+class CheondungStudentS2R11oPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """S2R round 11o (S2R11l + downward speed cost over the last 30 mm of the swing), same algorithm as S2R9."""
+
+    experiment_name = "cheondung_student_s2r11o"

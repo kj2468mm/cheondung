@@ -113,6 +113,7 @@ from .rewards import (
     stand_quiet,
     stand_still_calm,
     swing_apex_floor,
+    swing_descent_near_ground,
     touchdown_velocity,
     terrain_orientation_l2,
     track_lin_vel_x_exp,
@@ -1677,6 +1678,35 @@ class CheondungRoughStudentS2R11nEnvCfg(CheondungRoughStudentS2R11mEnvCfg):
         super().__post_init__()
         self.rewards.touchdown_velocity.weight = S2R11N_TOUCHDOWN["weight"]
         self.rewards.touchdown_velocity.params["back_weight"] = S2R11N_TOUCHDOWN["back_weight"]
+
+
+# ---- S2R11o (2026-12-09 08:05) --------------------------------------------------------------------------------
+# k / l / m / n: raising the weight of the downward speed at first contact (m, n: 2.0) brings the touchdown speed
+# under 29600 but loses the landing shape (backward drag back: approach 119-131 deg, FR / RL apex 37-39 mm); the
+# shape is good only with weight 1.0 (l), where FR lands at 0.42 m/s. KJ 2026-12-09: change the cost form.
+# S2R11o = S2R11l (touchdown cost unchanged: weight -1.0, back_weight 1.0) + swing_descent_near_ground: the downward
+# tip speed is charged over the last 30 mm of the swing (dense, weight -1.0; about 1.5 x down^2 per landing at
+# 0.4 m/s), so slowing the descent pays and a single-step trick at contact does not.
+S2R11O_DESCENT = dict(weight=-1.0, band=0.03)
+
+
+@configclass
+class CheondungRoughStudentS2R11oEnvCfg(CheondungRoughStudentS2R11lEnvCfg):
+    """S2R11o: S2R11l plus a cost on the downward foot speed in the last 30 mm of the swing."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.rewards.swing_descent = RewTerm(
+            func=swing_descent_near_ground,
+            weight=S2R11O_DESCENT["weight"],
+            params={
+                "asset_cfg": SceneEntityCfg("robot", body_names=FEET_ORDERED, preserve_order=True),
+                "sensor_cfg": SceneEntityCfg("contact_forces", body_names=FEET_ORDERED, preserve_order=True),
+                "command_name": "base_velocity",
+                "band": S2R11O_DESCENT["band"],
+                "ramp_steps": S2R11_TOUCHDOWN["ramp_steps"],
+            },
+        )
 
 
 # ---- Perceptive round 1 (KJ 2026-12-03): depth-camera walking for stairs, pillars and climbing -----------------

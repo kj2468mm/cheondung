@@ -47,4 +47,17 @@ uv run python scripts/cheondung_export_policy.py --ckpt logs/rsl_rl/<실험>/<�
 - `wrep/`: 로봇 보행 재생과 모델 비교. `round_report.py`가 라운드 결과 표(착지 접근각·넘침·하강속도·스윙 높이·속도 추종·지형)를 만듭니다.
 - `autoq_helpers/`: 큐에 작업을 넣고 ETA를 보는 보조 스크립트.
 
-스크립트 안의 경로는 개발 PC 기준이므로 바꿔 써야 합니다.
+### 경로 설정
+
+분석 스크립트는 경로를 직접 적지 않고 [`analysis/cheondung_paths.py`](analysis/cheondung_paths.py)에서 가져옵니다. 아래 순서로 찾습니다.
+
+1. 환경 변수
+2. `analysis/paths_local.json` (git에 올리지 않는 개인 설정. `paths_local.example.json`을 복사해 수정)
+3. 기본값
+
+| 항목 | 환경 변수 | `paths_local.json` 키 | 기본값 |
+|---|---|---|---|
+| Isaac Lab 위치 | `CHEONDUNG_ISAACLAB` | `isaaclab` | `~/IsaacLab` |
+| 로봇 로그 폴더 | `CHEONDUNG_ROBOT_LOGS` | `robot_logs` | `training/data/robot_logs` |
+| 임시 파일 폴더 | `CHEONDUNG_CACHE` | `cache` | `training/cache` |
+| URDF (학습 설정용) | `CHEONDUNG_URDF` | — | `~/cheondung/description/urdf/cheondung.urdf` |

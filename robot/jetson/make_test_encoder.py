@@ -2,7 +2,7 @@
 
 Shape of the planned encoder: two depth images (D415, D405), 46 x 80 each -> one small CNN per camera -> GRU cell
 (hidden 128) -> latent 32. The GRU cell is written with plain linear layers so the ONNX file has no RNN operator.
-Run (CPU only): uv run python C:/Users/user/Downloads/cheondung_tools/scripts/jetson/make_test_encoder.py <out.onnx>
+Run (CPU only): uv run python robot/jetson/make_test_encoder.py <out.onnx>
 """
 import sys
 
