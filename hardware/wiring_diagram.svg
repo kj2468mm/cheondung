@@ -168,15 +168,23 @@
   <text x="8" y="495" class="d" style="text-anchor:start">BLE–UART bridge</text>
   <text x="8" y="509" class="d" style="text-anchor:start">MicroPython</text>
 
-  <!-- phone controller -->
+  <!-- phone controller (joystick pad on the left, turn slider on the right, as in the quad-ctrl page) -->
   <g transform="translate(120 600)">
-    <rect x="-70" y="-38" width="140" height="76" rx="12" fill="#20242c" class="o"/>
-    <rect x="-60" y="-30" width="120" height="60" rx="4" fill="#eef1f6"/>
-    <circle cx="-32" cy="0" r="18" fill="none" stroke="#8a909c" stroke-width="2"/><circle cx="-28" cy="-4" r="8" fill="#3f7fd0"/>
-    <circle cx="32" cy="0" r="18" fill="none" stroke="#8a909c" stroke-width="2"/><circle cx="36" cy="5" r="8" fill="#3f7fd0"/>
+    <rect x="-74" y="-38" width="148" height="76" rx="12" fill="#20242c" class="o"/>
+    <rect x="-66" y="-31" width="132" height="62" rx="4" fill="#0d1117"/>
+    <rect x="-61" y="-26" width="54" height="52" rx="5" fill="#151b26" stroke="#2c3444" stroke-width="1"/>
+    <path d="M-34 -22 V22 M-57 0 H-11" stroke="#2c3444" stroke-width="1"/>
+    <circle cx="-34" cy="0" r="10" fill="#1d4f91" stroke="#6aa5f0" stroke-width="1.5"/>
+    <rect x="-2" y="-26" width="44" height="52" rx="5" fill="#151b26" stroke="#2c3444" stroke-width="1"/>
+    <path d="M4 0 H36" stroke="#3a4250" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="20" cy="0" r="6" fill="#f0883e"/>
+    <rect x="46" y="-26" width="16" height="52" rx="4" fill="#151b26" stroke="#2c3444" stroke-width="1"/>
+    <rect x="48" y="-9" width="12" height="7" rx="2" fill="none" stroke="#a678e0" stroke-width="1.2"/>
+    <rect x="48" y="2" width="12" height="7" rx="2" fill="none" stroke="#a678e0" stroke-width="1.2"/>
   </g>
   <text x="120" y="658" class="n">Controller</text>
   <text x="120" y="673" class="d">web page on a phone</text>
+  <text x="120" y="687" class="d">joystick: walk · slider: turn</text>
 
   <!-- Ethernet splitter -->
   <g transform="translate(430 606)">
