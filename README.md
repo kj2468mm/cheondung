@@ -26,7 +26,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 | Control computer | Raspberry Pi 4B + Waveshare 2-CH CAN HAT+ (policy at 50 Hz) |
 | Perception computer | Jetson Nano 4 GB + Intel RealSense D415 and D405 (depth, in preparation) |
 | Remote control | web page on a phone (Web Bluetooth) → ESP32-C3 bridge → UART → Pi |
-| Battery | 6S LiPo (22.2 V) 5200 mAh 35C |
+| Battery | Vega 6S LiPo (22.2 V) 5200 mAh 35C |
 | Materials | reducer parts PPA-CF, leg link frames PA12-CF, everything else PLA, feet TPU 85A (all 3D printed) |
 | Training | Isaac Lab 3.0, rsl_rl PPO, teacher–student, actuator model fitted to chirp tests on the robot |
 
@@ -36,6 +36,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 
 - The Pi reads the joint encoders and the IMU at 50 Hz, runs the policy and sends joint position targets.
 - The motor drivers close the position loop.
+- The Pi is powered through the CAN HAT from battery voltage; a 5 V buck converter feeds the Jetson and the Ethernet splitter. The router is for development only. Details of every link: [`hardware/README.md`](hardware/README.md).
 - The Jetson reduces two depth images to 32 numbers and sends them to the Pi. Today only the link and the inference path exist; the walking policy does not use these values yet.
 
 ## Folders

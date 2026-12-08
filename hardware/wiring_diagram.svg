@@ -42,33 +42,38 @@
   <path class="pw" d="M120 72 V40 H800 V84"/>
   <text x="330" y="34" class="l" fill="#c0392b">22.2 V</text>
   <path class="pw" d="M178 110 H352"/>
-  <path class="pw" d="M150 148 V300 H405 V352"/>
-  <text x="160" y="294" class="l" fill="#c0392b">22.2 V into the CAN HAT (it powers the Pi)</text>
-  <path class="pw" d="M440 146 V322 H730 V352"/>
-  <path class="pw" d="M590 322 V600 H492"/>
-  <text x="650" y="316" class="l" fill="#c0392b">5 V</text>
-  <text x="596" y="520" class="l" fill="#c0392b">5 V</text>
+  <path class="pw" d="M150 148 V270 H410 V295"/>
+  <text x="160" y="264" class="l" fill="#c0392b">22.2 V</text>
+  <path class="pw" d="M440 146 V250 H700 V352"/>
+  <path class="pw" d="M590 250 V600 H492"/>
+  <text x="655" y="244" class="l" fill="#c0392b">5 V (barrel jack)</text>
+  <text x="596" y="540" class="l" fill="#c0392b">5 V (USB-C)</text>
 
-  <path class="can" d="M497 385 H622 V110 H734"/>
-  <text x="636" y="250" class="l" fill="#1f5fbf" transform="rotate(-90 636 250)">CAN 250 kbit/s</text>
-  <path class="can" d="M172 380 H363"/>
-  <text x="196" y="373" class="l" fill="#1f5fbf">CAN 500 kbit/s</text>
+  <path class="can" d="M490 312 H622 V110 H734"/>
+  <text x="636" y="250" class="l" fill="#1f5fbf" transform="rotate(-90 636 236)">can1 · 250 kbit/s</text>
+  <path class="can" d="M172 330 H370"/>
+  <text x="184" y="323" class="l" fill="#1f5fbf">can0 · 500 kbit/s</text>
+  <path d="M422 345 V394 M438 345 V394" stroke="#2b303b" stroke-width="3"/>
+  <text x="448" y="366" class="l" fill="#2b303b">40-pin header</text>
+  <text x="448" y="380" class="l" fill="#2b303b">5 V + SPI</text>
 
   <path class="ph" d="M800 140 V204"/>
   <text x="810" y="196" class="l" fill="#d98200">3 phase</text>
 
-  <path class="ser" d="M172 455 H320 V420 H363"/>
-  <text x="196" y="448" class="l" fill="#6b7280">UART</text>
+  <path class="ser" d="M172 440 H364"/>
+  <text x="184" y="433" class="l" fill="#6b7280">UART · 115200 baud</text>
   <path class="ser" d="M760 448 V560"/>
   <path class="ser" d="M790 448 V505 H920 V560"/>
   <text x="840" y="499" class="l" fill="#6b7280">USB 3</text>
 
-  <path class="rf" d="M120 480 V560"/>
-  <text x="130" y="524" class="l" fill="#8e44ad">Bluetooth LE</text>
+  <path class="rf" d="M120 462 V562"/>
+  <text x="130" y="530" class="l" fill="#8e44ad">Bluetooth LE</text>
 
-  <path class="eth" d="M430 448 V574"/>
+  <path class="eth" d="M430 486 V574"/>
   <path class="eth" d="M680 448 V622 H492"/>
-  <text x="440" y="530" class="l" fill="#1e8a4c">Ethernet</text>
+  <text x="440" y="556" class="l" fill="#1e8a4c">10.0.0.1</text>
+  <text x="686" y="470" class="l" fill="#1e8a4c">10.0.0.2</text>
+  <text x="500" y="640" class="l" fill="#1e8a4c">Ethernet · UDP 5606 to the Pi</text>
   <path class="eth" stroke-dasharray="7 5" d="M368 610 H312"/>
 
   <!-- battery -->
@@ -76,11 +81,11 @@
     <rect x="-58" y="-34" width="116" height="68" rx="8" fill="#2f6fb3" class="o"/>
     <rect x="-58" y="-10" width="116" height="20" fill="#f2c230"/>
     <path d="M-39 -34 V-10 M-19 -34 V-10 M1 -34 V-10 M21 -34 V-10 M41 -34 V-10 M-39 10 V34 M-19 10 V34 M1 10 V34 M21 10 V34 M41 10 V34" stroke="#1f4f85" stroke-width="1.5"/>
-    <text x="0" y="5" text-anchor="middle" font-weight="700" font-size="13" fill="#20242c">6S LiPo</text>
+    <text x="0" y="5" text-anchor="middle" font-weight="700" font-size="13" fill="#20242c">Vega 6S LiPo</text>
     <rect x="-22" y="-42" width="12" height="8" fill="#c0392b" class="o"/><rect x="10" y="-42" width="12" height="8" fill="#20242c" class="o"/>
   </g>
   <text x="76" y="166" class="n" text-anchor="start" style="text-anchor:start">Battery</text>
-  <text x="62" y="181" class="d" style="text-anchor:start">22.2 V</text>
+  <text x="62" y="181" class="d" style="text-anchor:start">22.2 V, no BMS</text>
   <text x="62" y="195" class="d" style="text-anchor:start">5200 mAh 35C</text>
 
   <!-- buck converter -->
@@ -98,7 +103,7 @@
   <use href="#drive" x="758" y="108"/><use href="#drive" x="800" y="114"/><use href="#drive" x="842" y="120"/>
   <text x="876" y="124" font-weight="700" font-size="20" fill="#1d2330">× 12</text>
   <text x="900" y="160" class="n">Makerbase XDrive Mini</text>
-  <text x="900" y="175" class="d">one motor driver per motor</text>
+  <text x="900" y="175" class="d">one per motor · ODrive 0.5.1 based firmware</text>
 
   <!-- motors -->
   <use href="#motor" x="760" y="232"/>
@@ -110,20 +115,28 @@
   <text x="900" y="276" class="n">5010 360KV</text>
   <text x="900" y="291" class="d">roll 36:1</text>
 
-  <!-- Raspberry Pi + CAN HAT -->
-  <g transform="translate(430 400)">
+  <!-- CAN HAT -->
+  <g transform="translate(430 320)">
+    <rect x="-60" y="-25" width="120" height="50" rx="4" fill="#2456a6" class="o"/>
+    <rect x="-52" y="-17" width="24" height="16" fill="#3fae6a" class="o"/><rect x="-22" y="-17" width="24" height="16" fill="#3fae6a" class="o"/>
+    <rect x="-52" y="6" width="20" height="12" fill="#20242c"/><rect x="-24" y="6" width="20" height="12" fill="#20242c"/>
+    <rect x="12" y="-17" width="38" height="20" fill="#20242c" class="o"/>
+    <rect x="14" y="9" width="34" height="9" fill="#3fae6a" class="o"/>
+  </g>
+  <text x="404" y="289" class="n" style="text-anchor:end">Waveshare 2-CH CAN HAT+</text>
+
+  <!-- Raspberry Pi -->
+  <g transform="translate(430 440)">
     <rect x="-66" y="-46" width="132" height="92" rx="6" fill="#2e8b57" class="o"/>
     <rect x="-58" y="-40" width="104" height="9" fill="#20242c"/>
     <g fill="#d9b45a"><rect x="-55" y="-38" width="3" height="5"/><rect x="-47" y="-38" width="3" height="5"/><rect x="-39" y="-38" width="3" height="5"/><rect x="-31" y="-38" width="3" height="5"/><rect x="-23" y="-38" width="3" height="5"/><rect x="-15" y="-38" width="3" height="5"/><rect x="-7" y="-38" width="3" height="5"/><rect x="1" y="-38" width="3" height="5"/><rect x="9" y="-38" width="3" height="5"/><rect x="17" y="-38" width="3" height="5"/><rect x="25" y="-38" width="3" height="5"/><rect x="33" y="-38" width="3" height="5"/></g>
-    <rect x="-52" y="-24" width="96" height="58" rx="4" fill="#2456a6" class="o"/>
-    <rect x="-44" y="-14" width="22" height="16" fill="#20242c"/><rect x="-14" y="-14" width="22" height="16" fill="#20242c"/>
-    <rect x="-44" y="12" width="26" height="14" fill="#3fae6a" class="o"/><rect x="-10" y="12" width="26" height="14" fill="#3fae6a" class="o"/>
-    <rect x="22" y="-14" width="16" height="40" fill="#3fae6a" class="o"/>
-    <rect x="48" y="-22" width="22" height="18" fill="#c9ced8" class="o"/><rect x="48" y="4" width="22" height="18" fill="#c9ced8" class="o"/>
+    <rect x="-40" y="-18" width="34" height="34" fill="#c9ced8" class="o"/>
+    <rect x="6" y="-16" width="22" height="16" fill="#20242c"/>
+    <rect x="-52" y="24" width="18" height="14" fill="#c9ced8" class="o"/>
+    <rect x="44" y="-24" width="26" height="20" fill="#c9ced8" class="o"/><rect x="44" y="2" width="26" height="20" fill="#c9ced8" class="o"/><rect x="44" y="26" width="26" height="16" fill="#c9ced8" class="o"/>
   </g>
-  <text x="246" y="476" class="n" style="text-anchor:start">Raspberry Pi 4B</text>
-  <text x="246" y="491" class="d" style="text-anchor:start">+ Waveshare 2-CH CAN HAT+</text>
-  <text x="246" y="505" class="d" style="text-anchor:start">walking policy, 50 Hz</text>
+  <text x="418" y="506" class="n" style="text-anchor:end">Raspberry Pi 4B</text>
+  <text x="418" y="521" class="d" style="text-anchor:end">walking policy, 50 Hz</text>
 
   <!-- Jetson Nano -->
   <g transform="translate(730 400)">
@@ -133,23 +146,27 @@
     <rect x="-64" y="30" width="24" height="12" fill="#c9ced8"/><rect x="-34" y="30" width="24" height="12" fill="#3f7fd0"/><rect x="-4" y="30" width="24" height="12" fill="#3f7fd0"/><circle cx="52" cy="36" r="6" fill="#c9ced8"/>
   </g>
   <text x="812" y="392" class="n" style="text-anchor:start">Jetson Nano 4 GB</text>
-  <text x="812" y="407" class="d" style="text-anchor:start">depth encoder, 10 Hz</text>
+  <text x="812" y="407" class="d" style="text-anchor:start">depth encoder (TensorRT)</text>
+  <text x="812" y="421" class="d" style="text-anchor:start">32 values at 10 Hz</text>
 
   <!-- IMU -->
-  <g transform="translate(120 380)">
+  <g transform="translate(120 330)">
     <rect x="-50" y="-26" width="100" height="52" rx="6" fill="#e9ecf1" class="o"/>
     <g stroke-width="3" fill="none"><path d="M-10 8 H26" stroke="#c0392b"/><path d="M-10 8 V-18" stroke="#1e8a4c"/><path d="M-10 8 L-30 20" stroke="#1f5fbf"/></g>
     <path d="M26 8 l-7 -4 v8 z" fill="#c0392b"/><path d="M-10 -18 l-4 7 h8 z" fill="#1e8a4c"/><path d="M-30 20 l8 0 l-4 -7 z" fill="#1f5fbf"/>
   </g>
-  <text x="120" y="344" class="n">IMU (MW-AHRS)</text>
+  <text x="68" y="296" class="n" style="text-anchor:start">IMU</text>
+  <text x="100" y="296" class="d" style="text-anchor:start">MW-AHRS</text>
 
   <!-- ESP32 bridge -->
-  <g transform="translate(120 455)">
+  <g transform="translate(120 440)">
     <rect x="-50" y="-22" width="100" height="44" rx="5" fill="#20242c" class="o"/>
     <rect x="-40" y="-12" width="34" height="24" fill="#c9ced8"/>
     <path d="M6 12 V-10 H14 V6 H22 V-10 H30 V6 H38 V-10" stroke="#d9b45a" stroke-width="2.5" fill="none"/>
   </g>
-  <text x="8" y="494" class="n" style="text-anchor:start">XIAO ESP32-C3</text>
+  <text x="8" y="480" class="n" style="text-anchor:start">XIAO ESP32-C3</text>
+  <text x="8" y="495" class="d" style="text-anchor:start">BLE–UART bridge</text>
+  <text x="8" y="509" class="d" style="text-anchor:start">MicroPython</text>
 
   <!-- phone controller -->
   <g transform="translate(120 600)">
@@ -176,7 +193,8 @@
     <path d="M-24 -12 V-34 M24 -12 V-34" stroke="#8a909c" stroke-width="3"/>
     <circle cx="-18" cy="1" r="3" fill="#1e8a4c"/><circle cx="-6" cy="1" r="3" fill="#1e8a4c"/>
   </g>
-  <text x="270" y="644" class="d">router (optional)</text>
+  <text x="270" y="644" class="d">router</text>
+  <text x="270" y="658" class="d">development only</text>
 
   <!-- cameras -->
   <use href="#cam" x="760" y="575"/>

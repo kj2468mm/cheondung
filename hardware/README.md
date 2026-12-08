@@ -4,17 +4,23 @@
 
 ![Hardware connection diagram](wiring_diagram.svg)
 
+Details that the picture does not show:
+
 | Link | Detail |
 |---|---|
-| Battery → motor drivers | battery voltage (22.2 V) directly |
-| Battery → Raspberry Pi | battery voltage into the power terminal of the CAN HAT, which feeds the Pi |
-| Battery → 5 V buck converter → Jetson Nano, Ethernet splitter | 5 V (barrel jack, USB-C) |
-| Pi ↔ 12 motor drivers | CAN (`can1`), 250 kbit/s |
-| Pi ↔ IMU | CAN (`can0`), 500 kbit/s |
-| Pi ↔ ESP32-C3 | UART `/dev/ttyAMA3`, 115200 |
-| ESP32-C3 ↔ controller | Bluetooth LE |
-| Pi ↔ Jetson | Ethernet through the splitter, fixed addresses 10.0.0.1 / 10.0.0.2, works without a router |
-| Jetson ↔ cameras | USB 3 |
+| Battery → motor drivers | Battery voltage (22.2 V nominal) directly to all 12 drivers. No BMS |
+| Battery → CAN HAT → Raspberry Pi | Battery voltage into the HAT's power terminal (DC 7–36 V input). The HAT converts it and feeds the Pi through the 40-pin header. The Pi has no other supply |
+| Battery → 5 V buck converter | One converter feeds the Jetson Nano (barrel jack) and the Ethernet splitter (USB-C) |
+| CAN HAT ↔ 12 motor drivers | `can1`, 250 kbit/s, ODrive CAN Simple protocol. Node ids: hip and knee 0x10–0x17, roll 0x18 0x19 0x20 0x21. The Pi sends position targets at 50 Hz; each driver sends its encoder value at 50 Hz on its own (custom firmware feature) |
+| CAN HAT ↔ IMU | `can0`, 500 kbit/s. The MW-AHRS streams acceleration (0x33), angular rate (0x34) and Euler angles (0x35) |
+| CAN HAT ↔ Pi | 40-pin header: SPI to the two MCP2515 CAN controllers, 5 V supply |
+| Motor driver → motor | Three motor phases. The encoder (AS5047) is on the driver board behind the motor, so there is no encoder cable |
+| Pi ↔ XIAO ESP32-C3 | UART `/dev/ttyAMA3`, 115200 baud. Command frames to the Pi at 30 Hz, status and error lines back |
+| XIAO ESP32-C3 | Bluetooth ↔ UART bridge running MicroPython (`robot/bridge_esp32/main.py`). BLE Nordic UART service, device name `QUAD`. It frames the controller's text lines with a checksum for the Pi and forwards the Pi's lines as BLE notifications |
+| ESP32-C3 ↔ controller | Bluetooth LE. The controller is a web page on a phone (Web Bluetooth), repository [kj2468mm/quad-ctrl](https://github.com/kj2468mm/quad-ctrl) |
+| Pi ↔ Jetson Nano | Gigabit Ethernet through the splitter, which works as a switch. Fixed addresses Pi 10.0.0.1, Jetson 10.0.0.2. The Jetson sends a 149-byte UDP packet with 32 depth values to port 5606 at 10 Hz; the Pi answers on port 5607 |
+| Splitter ↔ router | For development only (ssh, file copy, internet). The robot runs without it: the Pi–Jetson link was tested with the router unplugged, also from boot |
+| Jetson ↔ cameras | USB 3, both cameras at 640 × 480 depth, 30 fps |
 
 ## CAD
 
@@ -56,7 +62,7 @@
 | Perception | Jetson Nano 4 GB, Intel RealSense D415 (front) and D405 (near range, mounted rotated 90° about the optical axis) |
 | Internal network | gigabit Ethernet splitter (Pi ↔ Jetson) |
 | Control link | XIAO ESP32-C3 (BLE ↔ UART) |
-| Power | 6S LiPo 22.2 V 5200 mAh 35C, 751 g, two swappable packs. Drivers and Pi (CAN HAT) on battery voltage; Jetson and Ethernet splitter on the 5 V buck converter |
+| Power | Vega 6S LiPo 22.2 V 5200 mAh 35C, 751 g, two swappable packs. Drivers and Pi (CAN HAT) on battery voltage; Jetson and Ethernet splitter on the 5 V buck converter |
 
 ## Part specifications
 
@@ -108,7 +114,7 @@ Torque and speed are the calculated values used in the URDF, not measured limits
 
 | Part | Mass | Note |
 |---|---|---|
-| Battery, 6S LiPo 22.2 V 5200 mAh 35C | 751 g (measured) | 115 Wh, no BMS, up to about 120 min per pack |
+| Battery, Vega 6S LiPo 22.2 V 5200 mAh 35C | 751 g (measured) | 115 Wh, no BMS, up to about 120 min per pack |
 | Raspberry Pi 4B | 45 g | |
 | Waveshare 2-CH CAN HAT+ | — | 2 CAN channels (MCP2515 + SN65HVD230, isolated), DC 7–36 V input that also powers the Pi |
 | Jetson Nano developer kit (4 GB) | 138 g | JetPack 4.6.1 |
