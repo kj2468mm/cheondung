@@ -44,11 +44,11 @@ Different:
 |---|---|---|---|
 | Velocity gain `vel_gain` | 0.00507 | 0.00593 | 0.00926 |
 | Gear ratio N | 36 | 20 | 16 |
-| Velocity limit `vel_limit` | 200 | 140 | 140 (from the hip-pitch driver) |
-| Regeneration current limit `dc_max_negative_current` | −8 A | −3 A | −3 A (from the hip-pitch driver) |
+| Velocity limit `vel_limit` | 200 | 200 | 200 (from the hip-pitch driver) |
+| Regeneration current limit `dc_max_negative_current` | −8 A | −8 A | −8 A (from the hip-pitch driver) |
 | Phase resistance `phase_resistance` | 0.211 Ω | 0.200 Ω | 0.200 Ω |
 | Phase inductance `phase_inductance` | 65 µH | 94 µH | 94 µH |
-| Pole pairs `pole_pairs` | 7 | 7 | 7 |
+| Pole pairs `pole_pairs` | 7 | 10 | 10 |
 | Node ids | 0x18 0x19 0x20 0x21 | 0x10 0x12 0x14 0x16 | 0x11 0x13 0x15 0x17 |
 
 Identical:
@@ -72,7 +72,7 @@ Notes:
 - The three velocity gains are the values in use, confirmed by the builder (2026-12-09). Position gain 33.3 and integrator gain 0 are the same on all drivers.
 - Phase resistance and inductance are measured by the driver during calibration. Hip-pitch and knee use the same motor, so they are the same.
 - No backup of a knee driver exists. Its velocity limit and regeneration current limit are copied from the hip-pitch driver; check them on a knee driver.
-- Backups: `xdrive_node0x18_FRroll.json` and `xdrive_node0x19_FLroll.json` hold the hip-roll settings. `xdrive_node0x12_RRhip.json` is an RR hip-pitch driver saved before the per-type gains (it still holds 0.00507). `xdrive_node0x12_RRhip_other.json` is another save of the same node with the hip-pitch gain 0.00593, but with 10 pole pairs and other limits; use it for reference only.
+- Backups: `xdrive_node0x18_FRroll.json` and `xdrive_node0x19_FLroll.json` hold the hip-roll settings. `xdrive_node0x12_RRhip.json` holds the hip-pitch settings in use (gain 0.00593, 10 pole pairs). `xdrive_node0x12_RRhip_old.json` is an older save of the same driver from before the per-type gains (gain 0.00507, 7 pole pairs, velocity limit 140, regeneration limit −3 A); do not restore it.
 
 ## How the gains were chosen
 

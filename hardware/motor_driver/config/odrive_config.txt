@@ -21,7 +21,7 @@ odrv0.config.dc_max_positive_current = 20.0
 odrv0.config.dc_max_negative_current = -3.0
 odrv0.config.max_regen_current = 0
 
-# ---- motor (DJI 6010 / 5010: 7 pole pairs)
+# ---- motor (5010: 7 pole pairs; DJI 6010: 10 pole pairs - change the next line for hip-pitch / knee drives)
 odrv0.axis0.motor.config.pole_pairs = 7
 odrv0.axis0.motor.config.calibration_current = 5
 odrv0.axis0.motor.config.resistance_calib_max_voltage = 2

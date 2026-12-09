@@ -4,12 +4,12 @@
 # Lines marked SAME are identical for all three actuator types; DIFF lines are specific to this type.
 
 # ---- specific to this actuator type (DIFF)
-odrv0.axis0.motor.config.pole_pairs = 7
+odrv0.axis0.motor.config.pole_pairs = 10
 odrv0.axis0.motor.config.phase_resistance = 0.199536   # measured by the drive at calibration; same motor -> same value for hip-pitch and knee
 odrv0.axis0.motor.config.phase_inductance = 9.4e-05   # measured by the drive at calibration; same motor -> same value for hip-pitch and knee
 odrv0.axis0.controller.config.vel_gain = 0.00593   # = joint Kp 20 N.m/rad, Kd 0.6 N.m.s/rad with torque_constant 0.04 (see README)
-odrv0.axis0.controller.config.vel_limit = 140.0
-odrv0.config.dc_max_negative_current = -3.0
+odrv0.axis0.controller.config.vel_limit = 200.0
+odrv0.config.dc_max_negative_current = -8.0
 odrv0.axis0.config.can_node_id = 0x10   # set the id of the joint this drive sits on
 
 # ---- board

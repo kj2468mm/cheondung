@@ -74,7 +74,7 @@ Values as far as they are known. "Estimated" means not measured.
 
 | Part | Qty | Mass | Note |
 |---|---|---|---|
-| DJI 6010 130KV BLDC (hip-pitch, knee) | 8 | 230 g | 7 pole pairs |
+| DJI 6010 130KV BLDC (hip-pitch, knee) | 8 | 230 g | 10 pole pairs |
 | 5010 360KV BLDC (hip-roll) | 4 | 80 g (measured) | 7 pole pairs |
 | Makerbase (MKS) XDrive Mini driver | 12 | about 30 g (estimated) | mounted behind the motor. Current limit 20 A, see [`motor_driver/`](motor_driver) |
 
