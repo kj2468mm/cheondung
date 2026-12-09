@@ -42,12 +42,13 @@ Different:
 
 | Item | roll (5010) | hip (6010) | knee (6010) |
 |---|---|---|---|
-| Velocity gain `vel_gain` | 0.00507 | 0.00507 | 0.00593 |
-| Velocity limit `vel_limit` | 200 | 140 | 200 |
-| Regeneration current limit `dc_max_negative_current` | −8 A | −3 A | −8 A |
+| Velocity gain `vel_gain` | 0.00507 | 0.00593 | 0.00926 |
+| Gear ratio N | 36 | 20 | 16 |
+| Velocity limit `vel_limit` | 200 | 140 | 140 (from the hip driver) |
+| Regeneration current limit `dc_max_negative_current` | −8 A | −3 A | −3 A (from the hip driver) |
 | Phase resistance `phase_resistance` | 0.211 Ω | 0.200 Ω | 0.200 Ω |
 | Phase inductance `phase_inductance` | 65 µH | 94 µH | 94 µH |
-| Pole pairs `pole_pairs` | 7 | 7 | 10 (to be confirmed) |
+| Pole pairs `pole_pairs` | 7 | 7 | 7 |
 | Node ids | 0x18 0x19 0x20 0x21 | 0x10 0x12 0x14 0x16 | 0x11 0x13 0x15 0x17 |
 
 Identical:
@@ -68,19 +69,41 @@ Identical:
 
 Notes:
 
+- The three velocity gains are the values in use, confirmed by the builder (2026-12-09). Position gain 33.3 and integrator gain 0 are the same on all drivers.
 - Phase resistance and inductance are measured by the driver during calibration. Hip and knee use the same motor, so they are the same.
-- The values come from backup files and have not been compared with the drivers on the robot as it is now.
-- The source file of the knee values is named "FL knee" but holds node id 18 (0x12) and 10 pole pairs. Confirm on a knee driver.
+- No backup of a knee driver exists. Its velocity limit and regeneration current limit are copied from the hip driver; check them on a knee driver.
+- Backups: `xdrive_node0x18_FRroll.json` and `xdrive_node0x19_FLroll.json` hold the roll settings. `xdrive_node0x12_RRhip.json` is an RR hip driver saved before the per-type gains (it still holds 0.00507). `xdrive_node0x12_RRhip_other.json` is another save of the same node with the hip gain 0.00593, but with 10 pole pairs and other limits; use it for reference only.
+
+## How the gains were chosen
+
+The gains were calculated from the PD controller of the simulation (Kp 20 N·m/rad, Kd 0.6 N·m·s/rad at the joint), so every joint has the same nominal stiffness and damping as in training:
+
+```
+pos_gain = Kp / Kd = 20 / 0.6 = 33.3 (1/s)
+vel_gain = 2π · Kd · torque_constant / (N² · Kt)
+```
+
+- `torque_constant` is 0.04 N·m/A on all drivers. It is a generic setting, not the motor's constant.
+- Kt is the real torque constant, 8.27 / KV: 0.0636 N·m/A for the 6010 130KV, 0.0230 N·m/A for the 5010 360KV.
+- The firmware converts the torque command into current with 0.04, so the real torque is larger or smaller by Kt / 0.04 (6010 × 1.59, 5010 × 0.575). The formula takes that into account.
+
+| Joint | N | Kt | vel_gain | Joint stiffness / damping |
+|---|---|---|---|---|
+| roll | 36 | 0.0230 | 0.00507 | 20.0 N·m/rad / 0.60 N·m·s/rad |
+| hip | 20 | 0.0636 | 0.00593 | 20.0 / 0.60 |
+| knee | 16 | 0.0636 | 0.00926 | 20.0 / 0.60 |
+
+If `torque_constant` is changed to the real Kt, the velocity gains must be recalculated (multiply by Kt / 0.04).
 
 ## Relation to the simulation
 
-The driver gains were never entered into the training model one by one. The simulation uses a single PD pair for all joints (Kp 20 N·m/rad, Kd 0.6 N·m·s/rad, motor side) and was then matched to the robot through measured behaviour:
+The simulation uses the same single PD pair for all joints (Kp 20, Kd 0.6), and the driver gains above reproduce it nominally. The real loop still behaves differently (delay, friction, backlash, current loop), so the model was also matched to the robot through measured behaviour:
 
 - chirp tests in the air fixed friction, delay, backlash and rotor inertia per joint type ([`../../docs/cheondung_actuator_fit_log.local_copy.md`](../../docs/cheondung_actuator_fit_log.local_copy.md));
 - the walking comparison of 2026-12-07 put the effective damping of hip and knee at about 0.25 × the nominal Kd ([`../../docs/cheondung_touchdown_diag_2026-12-07.md`](../../docs/cheondung_touchdown_diag_2026-12-07.md));
 - training since S2R11 randomizes that damping factor (hip and knee 0.2–0.5, later 0.3–0.8; roll 1.0).
 
-These are fitted effective values of the whole loop, not the gains stored in the drivers.
+These are fitted effective values of the whole loop, not driver settings.
 
 ## Setup and recovery (short)
 
