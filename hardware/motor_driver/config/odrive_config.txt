@@ -4,10 +4,10 @@
 #
 # Values changed since the memo (NOW, from the project records - check before saving):
 #   requested_current_range = 60      (fixed CURRENT_SENSE_SATURATION; memo had 25)
-#   current_lim = 20 for the 6010 drives (hip / knee; memo had 15), roll 5010 drives: check
+#   current_lim = 20 for the 6010 drives (hip-pitch / knee; memo had 15), hip-roll 5010 drives: check
 #   pos_gain = 20, vel_gain = 0.06    (memo had 45 / 0.02; 45 caused regen errors)
 #   walking uses INPUT_MODE_PASSTHROUGH (1); the Pi sets it after homing (TRAP_TRAJ only for homing)
-#   CAN: 250 kbit/s, node ids 0x10-0x17 (hip / knee), 0x18 0x19 0x20 0x21 (roll)
+#   CAN: 250 kbit/s, node ids 0x10-0x17 (hip-pitch / knee), 0x18 0x19 0x20 0x21 (hip-roll)
 #   This firmware uses the 0.5.1 names: axis0.config.can_node_id (not axis0.config.can.node_id)
 #
 # Before changing anything on a working drive, save its current settings:

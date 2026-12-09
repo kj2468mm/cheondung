@@ -8,11 +8,11 @@ Details that the picture does not show:
 
 | Link | Detail |
 |---|---|
-| Battery → power switch | A MOSFET switch sits in the battery line; everything below is fed from its output. The diagram names the joints hip-roll (roll), hip-pitch (hip) and knee |
+| Battery → power switch | A MOSFET switch sits in the battery line; everything below is fed from its output. |
 | Battery → motor drivers | Battery voltage (22.2 V nominal) directly to all 12 drivers. No BMS |
 | Battery → CAN HAT → Raspberry Pi | Battery voltage into the HAT's power terminal (DC 7–36 V input). The HAT converts it and feeds the Pi through the 40-pin header. The Pi has no other supply |
 | Battery → 5 V buck converter | One converter feeds the Jetson Nano (barrel jack) and the Ethernet splitter (USB-C) |
-| CAN HAT ↔ 12 motor drivers | `can1`, 250 kbit/s, ODrive CAN Simple protocol. Node ids: hip and knee 0x10–0x17, roll 0x18 0x19 0x20 0x21. The Pi sends position targets at 50 Hz; each driver sends its encoder value at 50 Hz on its own (custom firmware feature) |
+| CAN HAT ↔ 12 motor drivers | `can1`, 250 kbit/s, ODrive CAN Simple protocol. Node ids: hip-pitch and knee 0x10–0x17, hip-roll 0x18 0x19 0x20 0x21. The Pi sends position targets at 50 Hz; each driver sends its encoder value at 50 Hz on its own (custom firmware feature) |
 | CAN HAT ↔ IMU | `can0`, 500 kbit/s. The MW-AHRS streams acceleration (0x33), angular rate (0x34) and Euler angles (0x35) |
 | CAN HAT ↔ Pi | 40-pin header: SPI to the two MCP2515 CAN controllers, 5 V supply |
 | Motor driver → motor | Three motor phases. The encoder (AS5047) is on the driver board behind the motor, so there is no encoder cable |
@@ -32,12 +32,13 @@ Details that the picture does not show:
 
 | Joint | Motor | Reduction | Build |
 |---|---|---|---|
-| hip (thigh pitch) | DJI 6010 130KV | 20:1 | planetary 5:1 (sun 10T, planet 15T, ring 40T) → 13T pulley → belt → 52T (4:1) |
-| knee | DJI 6010 130KV | 16:1 | two-disc cycloid (16 lobes / 17 pins) → crank → parallel linkage. Motor angle = hip + knee |
-| roll | 5010 360KV | 36:1 | cycloid 18:1 → 16T → belt → 32T (2:1) |
+| hip-pitch (thigh) | DJI 6010 130KV | 20:1 | planetary 5:1 (sun 10T, planet 15T, ring 40T) → 13T pulley → belt → 52T (4:1) |
+| knee | DJI 6010 130KV | 16:1 | two-disc cycloid (16 lobes / 17 pins) → crank → parallel linkage. Motor angle = hip-pitch + knee |
+| hip-roll | 5010 360KV | 36:1 | cycloid 18:1 → 16T → belt → 32T (2:1) |
 
+- Joint names: hip-roll (sideways), hip-pitch (thigh) and knee. The code, the URDF and the older documents in `docs/` call the first two "roll" and "hip".
 - The leg is a parallel linkage, so the knee motor sits inside the hip module (less mass at the end of the leg).
-- The cycloid reducers are 3D printed. Measured play: roll about 7.7°, knee about 5°, hip about 0.7°.
+- The cycloid reducers are 3D printed. Measured play: hip-roll about 7.7°, knee about 5°, hip-pitch about 0.7°.
 
 ## Mass
 
@@ -73,14 +74,14 @@ Values as far as they are known. "Estimated" means not measured.
 
 | Part | Qty | Mass | Note |
 |---|---|---|---|
-| DJI 6010 130KV BLDC (hip, knee) | 8 | 230 g | 7 pole pairs |
-| 5010 360KV BLDC (roll) | 4 | 80 g (measured) | 7 pole pairs |
+| DJI 6010 130KV BLDC (hip-pitch, knee) | 8 | 230 g | 7 pole pairs |
+| 5010 360KV BLDC (hip-roll) | 4 | 80 g (measured) | 7 pole pairs |
 | Makerbase (MKS) XDrive Mini driver | 12 | about 30 g (estimated) | mounted behind the motor. Current limit 20 A, see [`motor_driver/`](motor_driver) |
 
 | Joint | Reduction | Range (rad) | Torque (at 20 A, provisional) | No-load speed (22.2 V) |
 |---|---|---|---|---|
-| roll | 36:1 | ±0.611 | 16.6 N·m | 23.2 rad/s |
-| hip | 20:1 | −2.025 to 1.885 | 25.6 N·m | 15.1 rad/s |
+| hip-roll | 36:1 | ±0.611 | 16.6 N·m | 23.2 rad/s |
+| hip-pitch | 20:1 | −2.025 to 1.885 | 25.6 N·m | 15.1 rad/s |
 | knee | 16:1 | −0.768 to 1.187 | 20.5 N·m | 18.9 rad/s |
 
 Torque and speed are the calculated values used in the URDF, not measured limits. Rotor inertia and the rest: [`../description/config/actuators.yaml`](../description/config/actuators.yaml).
@@ -92,7 +93,7 @@ Torque and speed are the calculated values used in the URDF, not measured limits
 | Distance between front and rear hip axes | 301.5 mm |
 | Hip axis to foot tip (standing) | 245 mm |
 | Foot tip radius | 12.7 mm |
-| Roll axis to leg plane | about 84 mm |
+| Hip-roll axis to leg plane | about 84 mm |
 
 ### Bearings and pins
 

@@ -16,11 +16,11 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 
 | Item | Value |
 |---|---|
-| Degrees of freedom | 12 (roll, hip, knee per leg) |
+| Degrees of freedom | 12 (hip-roll, hip-pitch, knee per leg) |
 | Mass | 11.1 kg (with battery) |
 | Standing height | about 240 mm (245 mm from the hip axis to the foot tip) |
-| Motors | hip, knee: DJI 6010 130KV ×8; roll: 5010 360KV ×4 |
-| Reduction | hip 20:1 (planetary 5:1 + belt 4:1), knee 16:1 (cycloid), roll 36:1 (cycloid 18:1 + belt 2:1) |
+| Motors | hip-pitch, knee: DJI 6010 130KV ×8; hip-roll: 5010 360KV ×4 |
+| Reduction | hip-pitch 20:1 (planetary 5:1 + belt 4:1), knee 16:1 (cycloid), hip-roll 36:1 (cycloid 18:1 + belt 2:1) |
 | Motor drivers | Makerbase (MKS) XDrive Mini ×12 (firmware based on ODrive 0.5.1), CAN 250 kbit/s |
 | IMU | MW-AHRS, CAN 500 kbit/s |
 | Control computer | Raspberry Pi 4B + Waveshare 2-CH CAN HAT+ (policy at 50 Hz) |

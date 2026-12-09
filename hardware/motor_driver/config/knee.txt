@@ -1,14 +1,14 @@
 # Cheondung - Makerbase (MKS) XDrive Mini settings for the KNEE actuator (DJI 6010 130KV, cycloid 16:1)
-# No backup of a knee drive exists: values are those of the hip drive (same motor, backups/xdrive_node0x12_RRhip.json)
+# No backup of a knee drive exists: values are those of the hip-pitch drive (same motor, backups/xdrive_node0x12_RRhip.json)
 # with the knee vel_gain confirmed by the builder (2026-12-09); type them line by line in odrivetool (odrive==0.5.1.post0).
-# CAN node ids of this actuator type: 0x11 0x13 0x15 0x17 (order RL RR FL FR; roll order is FR FL RR RL = 0x18 0x19 0x20 0x21).
+# CAN node ids of this actuator type: 0x11 0x13 0x15 0x17 (order RL RR FL FR; hip-roll order is FR FL RR RL = 0x18 0x19 0x20 0x21).
 # Lines marked SAME are identical for all three actuator types; DIFF lines are specific to this type.
-# CHECK on a knee drive before saving: vel_limit and dc_max_negative_current (taken from the hip drive).
+# CHECK on a knee drive before saving: vel_limit and dc_max_negative_current (taken from the hip-pitch drive).
 
 # ---- specific to this actuator type (DIFF)
 odrv0.axis0.motor.config.pole_pairs = 7
-odrv0.axis0.motor.config.phase_resistance = 0.199536   # measured by the drive at calibration; same motor -> same value for hip and knee
-odrv0.axis0.motor.config.phase_inductance = 9.4e-05   # measured by the drive at calibration; same motor -> same value for hip and knee
+odrv0.axis0.motor.config.phase_resistance = 0.199536   # measured by the drive at calibration; same motor -> same value for hip-pitch and knee
+odrv0.axis0.motor.config.phase_inductance = 9.4e-05   # measured by the drive at calibration; same motor -> same value for hip-pitch and knee
 odrv0.axis0.controller.config.vel_gain = 0.00926   # = joint Kp 20 N.m/rad, Kd 0.6 N.m.s/rad with torque_constant 0.04 (see README)
 odrv0.axis0.controller.config.vel_limit = 140.0
 odrv0.config.dc_max_negative_current = -3.0

@@ -16,7 +16,7 @@
 | `policy_s2r9b_29600.npz` | The walking policy on the robot now |
 | `policy_emote_*.npz`, `policy_tilt_*.npz` | Gesture policies (greeting, sitting, waving) and the body-tilt policy |
 
-- Driver nodes: hip and knee `0x010`–`0x017` (hip, knee for RL, RR, FL, FR in that order); roll `0x021` RL, `0x020` RR, `0x019` FL, `0x018` FR. CAN1 at 250 kbit/s, encoders sent automatically at 50 Hz.
+- Driver nodes: hip-pitch and knee `0x010`–`0x017` (hip-pitch, knee for RL, RR, FL, FR in that order); hip-roll `0x021` RL, `0x020` RR, `0x019` FL, `0x018` FR. CAN1 at 250 kbit/s, encoders sent automatically at 50 Hz.
 - IMU: CAN0 at 500 kbit/s.
 - Controller UART: receives `m,vx,vz,vr,tr,tp,ty,a,h` frames, sends `<T,...>` status and `<E,code,text>` error lines. Formats: [`../docs/cheondung_telemetry_protocol_2026-12-01.md`](../docs/cheondung_telemetry_protocol_2026-12-01.md), [`../docs/controller_bridge_link.md`](../docs/controller_bridge_link.md).
 - On the Pi a systemd service (`quad.service`) starts `can_do_rl_f.py` at boot.

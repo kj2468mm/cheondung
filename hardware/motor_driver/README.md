@@ -13,7 +13,7 @@ Each of the 12 joints has one Makerbase (MKS) XDrive Mini. It is not an official
 | Added feature | encoder value sent automatically (CAN, 50 Hz) |
 | Encoder | onboard AS5047, SPI absolute, 14 bit (16384 cpr). Offset calibration at every boot |
 | Interface | CAN 250 kbit/s (ODrive CAN Simple protocol), USB for setup |
-| Node ids | hip, knee 0x10–0x17; roll 0x18 0x19 0x20 0x21 |
+| Node ids | hip-pitch, knee 0x10–0x17; hip-roll 0x18 0x19 0x20 0x21 |
 | Bus voltage trips | undervoltage 18 V, overvoltage 56 V (battery 6S 22.2 V) |
 | Current limit | 20 A (`current_lim`), measuring range 60 A (`requested_current_range`) |
 | Brake resistor setting | 2 Ω |
@@ -28,8 +28,8 @@ The ratings of the board itself (maximum current and voltage) are the manufactur
 | `firmware/CustomFirmware.hex` | firmware for `odrivetool dfu` |
 | `firmware/CustomFirmware.bin` | firmware for `dfu-util` (recovering a board that does not boot) |
 | `firmware/CustomFirmware.elf` | the same firmware as ELF |
-| `config/roll.txt` | settings of the roll actuator (5010 360KV, 36:1) |
-| `config/hip.txt` | settings of the hip actuator (DJI 6010 130KV, 20:1) |
+| `config/hip_roll.txt` | settings of the hip-roll actuator (5010 360KV, 36:1) |
+| `config/hip_pitch.txt` | settings of the hip-pitch actuator (DJI 6010 130KV, 20:1) |
 | `config/knee.txt` | settings of the knee actuator (DJI 6010 130KV, 16:1) |
 | `config/backups/*.json` | the `odrivetool backup-config` files those settings were read from |
 | `config/odrive_config.txt` | command list from an older memo (reference only, its gains are out of date) |
@@ -40,12 +40,12 @@ The setting files are command lists to type line by line in `odrivetool`. Values
 
 Different:
 
-| Item | roll (5010) | hip (6010) | knee (6010) |
+| Item | hip-roll (5010) | hip-pitch (6010) | knee (6010) |
 |---|---|---|---|
 | Velocity gain `vel_gain` | 0.00507 | 0.00593 | 0.00926 |
 | Gear ratio N | 36 | 20 | 16 |
-| Velocity limit `vel_limit` | 200 | 140 | 140 (from the hip driver) |
-| Regeneration current limit `dc_max_negative_current` | −8 A | −3 A | −3 A (from the hip driver) |
+| Velocity limit `vel_limit` | 200 | 140 | 140 (from the hip-pitch driver) |
+| Regeneration current limit `dc_max_negative_current` | −8 A | −3 A | −3 A (from the hip-pitch driver) |
 | Phase resistance `phase_resistance` | 0.211 Ω | 0.200 Ω | 0.200 Ω |
 | Phase inductance `phase_inductance` | 65 µH | 94 µH | 94 µH |
 | Pole pairs `pole_pairs` | 7 | 7 | 7 |
@@ -70,9 +70,9 @@ Identical:
 Notes:
 
 - The three velocity gains are the values in use, confirmed by the builder (2026-12-09). Position gain 33.3 and integrator gain 0 are the same on all drivers.
-- Phase resistance and inductance are measured by the driver during calibration. Hip and knee use the same motor, so they are the same.
-- No backup of a knee driver exists. Its velocity limit and regeneration current limit are copied from the hip driver; check them on a knee driver.
-- Backups: `xdrive_node0x18_FRroll.json` and `xdrive_node0x19_FLroll.json` hold the roll settings. `xdrive_node0x12_RRhip.json` is an RR hip driver saved before the per-type gains (it still holds 0.00507). `xdrive_node0x12_RRhip_other.json` is another save of the same node with the hip gain 0.00593, but with 10 pole pairs and other limits; use it for reference only.
+- Phase resistance and inductance are measured by the driver during calibration. Hip-pitch and knee use the same motor, so they are the same.
+- No backup of a knee driver exists. Its velocity limit and regeneration current limit are copied from the hip-pitch driver; check them on a knee driver.
+- Backups: `xdrive_node0x18_FRroll.json` and `xdrive_node0x19_FLroll.json` hold the hip-roll settings. `xdrive_node0x12_RRhip.json` is an RR hip-pitch driver saved before the per-type gains (it still holds 0.00507). `xdrive_node0x12_RRhip_other.json` is another save of the same node with the hip-pitch gain 0.00593, but with 10 pole pairs and other limits; use it for reference only.
 
 ## How the gains were chosen
 
@@ -89,8 +89,8 @@ vel_gain = 2π · Kd · torque_constant / (N² · Kt)
 
 | Joint | N | Kt | vel_gain | Joint stiffness / damping |
 |---|---|---|---|---|
-| roll | 36 | 0.0230 | 0.00507 | 20.0 N·m/rad / 0.60 N·m·s/rad |
-| hip | 20 | 0.0636 | 0.00593 | 20.0 / 0.60 |
+| hip-roll | 36 | 0.0230 | 0.00507 | 20.0 N·m/rad / 0.60 N·m·s/rad |
+| hip-pitch | 20 | 0.0636 | 0.00593 | 20.0 / 0.60 |
 | knee | 16 | 0.0636 | 0.00926 | 20.0 / 0.60 |
 
 If `torque_constant` is changed to the real Kt, the velocity gains must be recalculated (multiply by Kt / 0.04).
@@ -100,8 +100,8 @@ If `torque_constant` is changed to the real Kt, the velocity gains must be recal
 The simulation uses the same single PD pair for all joints (Kp 20, Kd 0.6), and the driver gains above reproduce it nominally. The real loop still behaves differently (delay, friction, backlash, current loop), so the model was also matched to the robot through measured behaviour:
 
 - chirp tests in the air fixed friction, delay, backlash and rotor inertia per joint type ([`../../docs/cheondung_actuator_fit_log.local_copy.md`](../../docs/cheondung_actuator_fit_log.local_copy.md));
-- the walking comparison of 2026-12-07 put the effective damping of hip and knee at about 0.25 × the nominal Kd ([`../../docs/cheondung_touchdown_diag_2026-12-07.md`](../../docs/cheondung_touchdown_diag_2026-12-07.md));
-- training since S2R11 randomizes that damping factor (hip and knee 0.2–0.5, later 0.3–0.8; roll 1.0).
+- the walking comparison of 2026-12-07 put the effective damping of hip-pitch and knee at about 0.25 × the nominal Kd ([`../../docs/cheondung_touchdown_diag_2026-12-07.md`](../../docs/cheondung_touchdown_diag_2026-12-07.md));
+- training since S2R11 randomizes that damping factor (hip-pitch and knee 0.2–0.5, later 0.3–0.8; hip-roll 1.0).
 
 These are fitted effective values of the whole loop, not driver settings.
 
@@ -110,7 +110,7 @@ These are fitted effective values of the whole loop, not driver settings.
 1. Connect one driver only by USB.
 2. Save its present settings first: `odrivetool backup-config xdrive_before.json`
 3. Restore settings: `odrivetool restore-config config/backups/xdrive_node0x12_RRhip.json`, then set the node id and run `odrv0.save_configuration()`
-4. Without a backup, type the lines of `config/roll.txt`, `hip.txt` or `knee.txt` for that joint type.
+4. Without a backup, type the lines of `config/hip_roll.txt`, `hip_pitch.txt` or `knee.txt` for that joint type.
 5. Reinstall the firmware: `odrivetool dfu firmware/CustomFirmware.hex`
 6. For a board that does not boot, enter DFU mode and run `dfu-util -a 0 -s 0x08000000:leave -D firmware/CustomFirmware.bin`
 
