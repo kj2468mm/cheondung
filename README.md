@@ -6,6 +6,10 @@ The repository holds the hardware (CAD, URDF), the code that runs on the robot (
 "Cheondung" is Korean for "thunder".
 
 <p align="center">
+  <img src="media/cheondung_walk.gif" width="70%" alt="Cheondung walking with the learned policy">
+</p>
+
+<p align="center">
   <img src="media/cheondung_front.jpg" width="48%" alt="Cheondung front view">
   <img src="media/cheondung_rear.jpg" width="48%" alt="Cheondung rear view">
 </p>
