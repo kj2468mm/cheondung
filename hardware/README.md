@@ -51,7 +51,7 @@ Details that the picture does not show:
 | Reducer parts (gears, cycloid discs, pulleys) | PPA-CF, printed |
 | Leg link frames | PA12-CF, printed |
 | Everything else (body and so on) | PLA, printed |
-| Feet | TPU 85A |
+| Feet | TPU 85A, printed |
 | Parallel pins, bearings | steel |
 
 ## Electronics
