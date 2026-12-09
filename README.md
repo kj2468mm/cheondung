@@ -68,7 +68,8 @@ The controller web page lives in its own repository: [kj2468mm/quad-ctrl](https:
 See the README of each folder.
 
 - Putting the training code into Isaac Lab: [`training/README.md`](training/README.md)
-- Robot code layout and start-up: [`robot/README.md`](robot/README.md)
+- Robot code layout: [`robot/README.md`](robot/README.md)
+- Start-up sequence, zeroing and first-run checks: [`docs/startup_and_calibration.md`](docs/startup_and_calibration.md)
 - Hardware: [`hardware/README.md`](hardware/README.md)
 
 ## Status and warnings
