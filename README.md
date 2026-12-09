@@ -10,7 +10,7 @@ The repository holds the hardware (CAD, URDF), the code that runs on the robot (
   <img src="media/cheondung_rear.jpg" width="48%" alt="Cheondung rear view">
 </p>
 
-Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.mp4) · [3](media/video_2400.mp4) · [4](media/video_2403.mp4) · [5](media/video_2410.mp4)
+Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.mp4) · [3](media/video_2400.mp4) · [4](media/video_2403.mp4) · [5](media/video_2406.mp4) · [6](media/video_2410.mp4)
 
 ## At a glance
 
