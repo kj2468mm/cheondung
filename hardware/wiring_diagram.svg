@@ -39,14 +39,16 @@
   </defs>
 
   <!-- connections -->
-  <path class="pw" d="M120 72 V40 H800 V84"/>
-  <text x="330" y="34" class="l" fill="#c0392b">22.2 V</text>
-  <path class="pw" d="M178 110 H352"/>
-  <path class="pw" d="M150 148 V270 H410 V295"/>
-  <text x="160" y="264" class="l" fill="#c0392b">22.2 V</text>
+  <path class="pw" d="M178 110 H232"/>
+  <path class="pw" d="M298 110 H352"/>
+  <path class="pw" d="M324 110 V40 H800 V84"/>
+  <text x="400" y="34" class="l" fill="#c0392b">22.2 V (switched)</text>
+  <path class="pw" d="M324 110 V270 H410 V295"/>
+  <circle cx="324" cy="110" r="4.5" fill="#c0392b"/>
+  <text x="334" y="264" class="l" fill="#c0392b">22.2 V</text>
   <path class="pw" d="M440 146 V250 H700 V352"/>
   <path class="pw" d="M590 250 V600 H492"/>
-  <text x="655" y="244" class="l" fill="#c0392b">5 V (barrel jack)</text>
+  <text x="480" y="244" class="l" fill="#c0392b">5 V (barrel jack)</text>
   <text x="596" y="540" class="l" fill="#c0392b">5 V (USB-C)</text>
 
   <path class="can" d="M490 312 H622 V110 H734"/>
@@ -73,7 +75,8 @@
   <path class="eth" d="M680 448 V622 H492"/>
   <text x="440" y="556" class="l" fill="#1e8a4c">10.0.0.1</text>
   <text x="686" y="470" class="l" fill="#1e8a4c">10.0.0.2</text>
-  <text x="500" y="640" class="l" fill="#1e8a4c">Ethernet · UDP 5606 to the Pi</text>
+  <text x="500" y="638" class="l" fill="#1e8a4c">Jetson → Pi: depth latent (32 values), 10 Hz</text>
+  <text x="500" y="652" class="l" fill="#1e8a4c">Ethernet · UDP port 5606</text>
   <path class="eth" stroke-dasharray="7 5" d="M368 610 H312"/>
 
   <!-- battery -->
@@ -87,6 +90,19 @@
   <text x="76" y="166" class="n" text-anchor="start" style="text-anchor:start">Battery</text>
   <text x="62" y="181" class="d" style="text-anchor:start">22.2 V, no BMS</text>
   <text x="62" y="195" class="d" style="text-anchor:start">5200 mAh 35C</text>
+
+  <!-- MOSFET power switch -->
+  <g transform="translate(265 110)">
+    <rect x="-33" y="-30" width="66" height="60" rx="4" fill="#2e8b57" class="o"/>
+    <rect x="-13" y="-24" width="26" height="12" fill="#c9ced8" class="o"/>
+    <circle cx="0" cy="-18" r="3" fill="#ffffff" class="o"/>
+    <rect x="-13" y="-12" width="26" height="22" fill="#20242c" class="o"/>
+    <path d="M-8 10 V22 M0 10 V22 M8 10 V22" stroke="#c9ced8" stroke-width="3"/>
+    <rect x="-29" y="-6" width="8" height="12" fill="#d9b45a"/><rect x="21" y="-6" width="8" height="12" fill="#d9b45a"/>
+  </g>
+  <text x="265" y="158" class="n">Power switch</text>
+  <text x="265" y="173" class="d">MOSFET, switches</text>
+  <text x="265" y="187" class="d">the battery line</text>
 
   <!-- buck converter -->
   <g transform="translate(410 110)">
@@ -111,9 +127,9 @@
   <text x="795" y="240" font-weight="700" font-size="15" fill="#1d2330">× 8</text>
   <text x="906" y="240" font-weight="700" font-size="15" fill="#1d2330">× 4</text>
   <text x="770" y="276" class="n">DJI 6010 130KV</text>
-  <text x="770" y="291" class="d">hip 20:1 · knee 16:1</text>
+  <text x="770" y="291" class="d">hip-pitch 20:1 · knee 16:1</text>
   <text x="900" y="276" class="n">5010 360KV</text>
-  <text x="900" y="291" class="d">roll 36:1</text>
+  <text x="900" y="291" class="d">hip-roll 36:1</text>
 
   <!-- CAN HAT -->
   <g transform="translate(430 320)">

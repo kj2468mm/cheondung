@@ -8,6 +8,7 @@ Details that the picture does not show:
 
 | Link | Detail |
 |---|---|
+| Battery → power switch | A MOSFET switch sits in the battery line; everything below is fed from its output. The diagram names the joints hip-roll (roll), hip-pitch (hip) and knee |
 | Battery → motor drivers | Battery voltage (22.2 V nominal) directly to all 12 drivers. No BMS |
 | Battery → CAN HAT → Raspberry Pi | Battery voltage into the HAT's power terminal (DC 7–36 V input). The HAT converts it and feeds the Pi through the 40-pin header. The Pi has no other supply |
 | Battery → 5 V buck converter | One converter feeds the Jetson Nano (barrel jack) and the Ethernet splitter (USB-C) |
