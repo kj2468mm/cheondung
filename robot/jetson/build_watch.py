@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-HOST = "kj@192.168.0.11"
+HOST = "user@192.168.1.20"  # example: account and address of your Jetson
 REMOTE = ("tail -1 ~/rs_build/STATE; grep -a -o '^\\[ *[0-9]*%\\]' ~/rs_build/build.log | tail -1; "
           "tail -1 ~/rs_build/build.log | cut -c1-110; pgrep -x make | wc -l; "
           "cat /sys/devices/virtual/thermal/thermal_zone1/temp; date +%s")

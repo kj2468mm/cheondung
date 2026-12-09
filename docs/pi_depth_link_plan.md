@@ -7,7 +7,7 @@ Nothing of this is on the Pi yet. /home/pi/rl is unchanged; the Jetson side is d
 - Static addresses added on 2026-12-09 next to DHCP, NetworkManager profile "Wired connection 1" on both boards:
   Pi eth0 10.0.0.1/24, Jetson eth0 10.0.0.2/24, ipv4.dhcp-timeout 2147483647 (keep trying DHCP, never give up).
   Undo: sudo nmcli con mod "Wired connection 1" -ipv4.addresses 10.0.0.1/24 ipv4.dhcp-timeout 0 ; sudo nmcli device reapply eth0
-  (10.0.0.2/24 on the Jetson). 192.168.0.19 / .11 from the router still work for ssh.
+  (10.0.0.2/24 on the Jetson). The addresses given by the router still work for ssh.
 - Jetson -> Pi: UDP 10.0.0.1:5606, 10 Hz, 149 bytes, struct "<4sIdBI32f":
   "CDL1", sequence, capture time (Jetson clock), flags (bit0 D415 fresh, bit1 D405 fresh), loop time us, 32 x latent.
 - Pi -> Jetson (optional): UDP 10.0.0.2:5607, 21 bytes, struct "<4sIdBI": "CDA1", answered sequence, Pi clock,
