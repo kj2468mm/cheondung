@@ -23,6 +23,15 @@ Details that the picture does not show:
 | Splitter ↔ router | For development only (ssh, file copy, internet). The robot runs without it: the Pi–Jetson link was tested with the router unplugged, also from boot |
 | Jetson ↔ cameras | USB 3, both cameras at 640 × 480 depth, 30 fps |
 
+### Inside the body
+
+<img src="../media/cheondung_internal_wiring.jpg" width="60%" alt="Cheondung body with the top cover removed: wiring and component placement">
+
+Top cover removed, for checking the wiring and where each part sits (photo of 2026-12-10). From top to bottom of the
+picture: the battery bay with the power and function buttons, the power wiring (XT connectors, crimped leads) above
+the control boards, the Jetson Nano and the Ethernet splitter. The IMU
+(MW-AHRS v2, the orange module) is mounted on the removed cover lying to the right.
+
 ## CAD
 
 - `cad/cheondung_end_f.step.zip` — full assembly STEP (about 81 MB unpacked). Units mm, x forward / y left / z up, standing pose.

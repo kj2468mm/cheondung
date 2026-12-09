@@ -41,6 +41,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 
 - The Pi reads the joint encoders and the IMU at 50 Hz, runs the policy and sends joint position targets.
 - The motor drivers close the position loop.
+- Photo of the wiring and component placement inside the body: [`media/cheondung_internal_wiring.jpg`](media/cheondung_internal_wiring.jpg).
 - The Pi is powered through the CAN HAT from battery voltage; a 5 V buck converter feeds the Jetson and the Ethernet splitter. The router is for development only. Details of every link: [`hardware/README.md`](hardware/README.md).
 - The Jetson reduces two depth images to 32 numbers and sends them to the Pi. Today only the link and the inference path exist; the walking policy does not use these values yet.
 
