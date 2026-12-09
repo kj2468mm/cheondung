@@ -29,7 +29,8 @@ Details that the picture does not show:
 
 Top cover removed, for checking the wiring and where each part sits (photo of 2026-12-10). From top to bottom of the
 picture: the battery bay with the power and function buttons, the power wiring (XT connectors, crimped leads) above
-the control boards, the Jetson Nano and the Ethernet splitter. The IMU
+the control boards, the Jetson Nano, the Ethernet splitter, and the D415 depth camera (the long silver housing
+across the front end). The IMU
 (MW-AHRS v2, the orange module) is mounted on the removed cover lying to the right.
 
 ## CAD
