@@ -35,7 +35,7 @@ across the front end). The IMU
 
 ## CAD
 
-- `cad/cheondung_end_f.step.zip` — full assembly STEP (about 81 MB unpacked). Units mm, x forward / y left / z up, standing pose.
+- `cad/cheondung_end_f.step.zip` — full assembly STEP (version of 2026-12-12, `cheondung_end_f_1212.step`, about 134 MB unpacked). Units mm, x forward / y left / z up, standing pose. This version adds the Raspberry Pi 4 and the Jetson Nano inside the body.
 - The URDF and the per-link meshes are in [`../description/`](../description). How the links were split and the masses assigned: [`../docs/cheondung_urdf_links_2026-11-18.md`](../docs/cheondung_urdf_links_2026-11-18.md).
 
 ## Drive train

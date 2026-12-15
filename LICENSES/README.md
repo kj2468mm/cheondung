@@ -10,8 +10,8 @@ Copyright (c) 2026 kj2468mm (Cheondung project).
 
 Not covered by these licences:
 
-- Third-party part models contained in the assembly STEP (Intel RealSense D415 / D405, motors, bearings and other
-  purchased parts). They belong to their manufacturers and are included only to show the assembly.
+- Third-party part models contained in the assembly STEP (Intel RealSense D415 / D405, Raspberry Pi 4 Model B,
+  NVIDIA Jetson Nano, motors, bearings and other purchased parts). They belong to their manufacturers and are included only to show the assembly.
 - Files under `training/isaaclab_cheondung/` follow the structure of the Isaac Lab velocity-tracking task
   (BSD-3-Clause, The Isaac Lab Project Developers); that notice applies to the parts taken from it.
 - The trained policy files (`robot/pi/policy_*.npz`) are released under BSD-3-Clause like the code.

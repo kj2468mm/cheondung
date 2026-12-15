@@ -94,7 +94,7 @@ Open source. The exact scope is in [`LICENSES/`](LICENSES/README.md).
 | Hardware (`hardware/`, `description/`) | CERN-OHL-P-2.0 |
 | Documents, photos, videos (`docs/`, `media/`) | CC BY 4.0 |
 
-Models of purchased parts inside the assembly STEP (RealSense cameras, motors and so on) belong to their manufacturers and are not covered. The same holds for the motor driver firmware build.
+Models of purchased parts inside the assembly STEP (RealSense cameras, Raspberry Pi, Jetson Nano, motors and so on) belong to their manufacturers and are not covered. The same holds for the motor driver firmware build.
 
 ## Credits
 
