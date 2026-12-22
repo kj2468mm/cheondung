@@ -7,6 +7,7 @@ Sizes are scaled to the robot (base origin 0.245 m above the ground, body 0.57 m
   * rough: bump amplitude 1 -> 4 cm, grows with difficulty (the stock random terrain ignores difficulty)
   * flat: 15 % of the tiles at every level, so the flat-ground gait is not forgotten
   * pillars (perceptive tasks, 2026-12-03): square pillar tops in a pit, see PillarsTerrainCfg
+  * holes (camera stage, 2026-12-10): flat ground with round / square holes too deep to sense, see HolesTerrainCfg
 """
 
 from __future__ import annotations
@@ -259,3 +260,106 @@ class PillarsTerrainCfg(terrain_gen.SubTerrainBaseCfg):
     """Side of the start platform [m]."""
     border: float = 0.15
     """Free margin at the tile edge [m]."""
+
+
+def holes_terrain(difficulty: float, cfg: HolesTerrainCfg):
+    """Flat ground with round and square holes around a free start platform (camera stage, KJ 2026-12-09).
+
+    The tile is a grid of square cells. A cell is either solid or carries one hole (round or square) somewhere
+    inside it, so two holes never merge and a rim of at least ``rim`` stays between neighbours. With difficulty the
+    holes get larger (hole_size_range) and more cells carry one (hole_prob_range). The hole walls are vertical and
+    go down to ``depth``, which is beyond what the depth cameras measure; a floor at that depth catches anything
+    that falls in. Exact triangles (mesh terrain, no height-field quantization).
+    """
+    sx, sy = cfg.size
+    cx, cy = 0.5 * sx, 0.5 * sy
+    nx, ny = max(int(round(sx / cfg.cell)), 1), max(int(round(sy / cfg.cell)), 1)
+    lx, ly = sx / nx, sy / ny
+    size_hi = min(_lerp(cfg.hole_size_range, difficulty), min(lx, ly) - 2.0 * cfg.rim)
+    size_lo = min(cfg.hole_size_range[0], size_hi)
+    prob = _lerp(cfg.hole_prob_range, difficulty)
+    n = cfg.segments
+    ang = 2.0 * np.pi * np.arange(n) / n
+    ca, sa = np.cos(ang), np.sin(ang)
+    verts: list = []
+    faces: list = []
+
+    def add(points, tris):
+        base = len(verts)
+        verts.extend(points)
+        faces.extend([(base + a, base + b, base + c) for a, b, c in tris])
+
+    for i in range(nx):
+        for j in range(ny):
+            x0, y0, x1, y1 = i * lx, j * ly, (i + 1) * lx, (j + 1) * ly
+            mx, my = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+            free = max(abs(mx - cx), abs(my - cy)) < 0.5 * cfg.platform_width + 0.5 * max(lx, ly)
+            edge = i < cfg.border_cells or j < cfg.border_cells or i >= nx - cfg.border_cells or j >= ny - cfg.border_cells
+            if free or edge or np.random.uniform() >= prob:
+                add([(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)], [(0, 1, 2), (0, 2, 3)])
+                continue
+            w = np.random.uniform(size_lo, size_hi)
+            hx = mx + np.random.uniform(-1.0, 1.0) * max(0.5 * (lx - w) - cfg.rim, 0.0)
+            hy = my + np.random.uniform(-1.0, 1.0) * max(0.5 * (ly - w) - cfg.rim, 0.0)
+            if np.random.uniform() < cfg.round_share:
+                rad = np.full(n, 0.5 * w)
+            else:
+                rad = 0.5 * w / np.maximum(np.abs(ca), np.abs(sa))  # square, corners at 45 deg (segments % 8 == 0)
+            with np.errstate(divide="ignore"):
+                tx = np.where(ca > 1e-9, (x1 - hx) / ca, np.where(ca < -1e-9, (x0 - hx) / ca, np.inf))
+                ty = np.where(sa > 1e-9, (y1 - hy) / sa, np.where(sa < -1e-9, (y0 - hy) / sa, np.inf))
+            tout = np.minimum(tx, ty)
+            inner = [(hx + rad[k] * ca[k], hy + rad[k] * sa[k]) for k in range(n)]
+            outer = [(hx + tout[k] * ca[k], hy + tout[k] * sa[k]) for k in range(n)]
+            # top ring between the hole edge and the cell edge: vertices [inner 0..n-1, outer n..2n-1]
+            tris = []
+            for k in range(n):
+                k2 = (k + 1) % n
+                tris += [(k, n + k, n + k2), (k, n + k2, k2)]
+            pts = [(x, y, 0.0) for x, y in inner] + [(x, y, 0.0) for x, y in outer]
+            # the ring's outer chords cut the cell corners off: one triangle per corner puts them back
+            for qx, qy in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+                k = int(np.floor((np.arctan2(qy - hy, qx - hx) % (2.0 * np.pi)) / (2.0 * np.pi / n))) % n
+                k2 = (k + 1) % n
+                ax, ay = outer[k]
+                bx, by = outer[k2]
+                if abs((qx - ax) * (by - ay) - (qy - ay) * (bx - ax)) > 1e-10:
+                    pts.append((qx, qy, 0.0))
+                    tris.append((n + k, len(pts) - 1, n + k2))
+            add(pts, tris)
+            # vertical wall, facing the hole axis: vertices [top 0..n-1, bottom n..2n-1]
+            wall = []
+            for k in range(n):
+                k2 = (k + 1) % n
+                wall += [(k, k2, n + k2), (k, n + k2, n + k)]
+            add([(x, y, 0.0) for x, y in inner] + [(x, y, -cfg.depth) for x, y in inner], wall)
+
+    ground = trimesh.Trimesh(vertices=np.asarray(verts), faces=np.asarray(faces), process=False)
+    floor = trimesh.creation.box(
+        (sx, sy, 0.05), transform=trimesh.transformations.translation_matrix((cx, cy, -cfg.depth - 0.025))
+    )
+    return [ground, floor], np.array([cx, cy, 0.0])
+
+
+@configclass
+class HolesTerrainCfg(terrain_gen.SubTerrainBaseCfg):
+    function: Callable = holes_terrain
+    hole_size_range: tuple[float, float] = (0.06, 0.20)
+    """Largest hole size [m] (diameter of a round hole, side of a square one) at difficulty 0 and 1; each hole
+    draws its size between hole_size_range[0] and that value. The foot sphere is 25 mm across."""
+    hole_prob_range: tuple[float, float] = (0.06, 0.35)
+    """Share of the cells that carry a hole at difficulty 0 and 1."""
+    round_share: float = 0.5
+    """Share of round holes; the rest are square."""
+    cell: float = 0.30
+    """Cell side [m] (one hole per cell at most)."""
+    rim: float = 0.04
+    """Smallest ground strip between a hole and its cell edge [m] (neighbouring holes are 2 x rim apart or more)."""
+    depth: float = 1.0
+    """Hole depth [m]: beyond the range the cameras measure (D405 clipped at 1.0 m, base 0.245 m above ground)."""
+    platform_width: float = 1.2
+    """Side of the hole-free start area in the tile centre [m]."""
+    border_cells: int = 1
+    """Hole-free cells along the tile edge."""
+    segments: int = 16
+    """Corners of a hole outline (multiple of 8, so that a square hole gets exact corners)."""

@@ -68,3 +68,23 @@ def joint_pos_rel_motor_side(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg =
             cache[key] = ids
         q[:, ids] = fn(q[:, ids])
     return (q - asset.data.default_joint_pos.torch)[:, asset_cfg.joint_ids]
+
+
+def joint_vel_rel_motor_side(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")) -> torch.Tensor:
+    """Joint velocities as the robot's motor-side encoders report them (CheondungMotor.observed_joint_vel:
+    inside the backlash gap the motor's speed, not the link's). Replaces mdp.joint_vel_rel in the actor groups;
+    equals it for actuators without the option encoder_vel."""
+    asset = env.scene[asset_cfg.name]
+    qd = asset.data.joint_vel.torch.clone()
+    cache = env.__dict__.setdefault("_cheondung_act_ids", {})
+    names = list(asset.joint_names)
+    for key, act in asset.actuators.items():
+        fn = getattr(act, "observed_joint_vel", None)
+        if fn is None:
+            continue
+        ids = cache.get(key)
+        if ids is None:
+            ids = torch.tensor([names.index(nm) for nm in act._joint_names], dtype=torch.long, device=qd.device)
+            cache[key] = ids
+        qd[:, ids] = fn(qd[:, ids])
+    return (qd - asset.data.default_joint_vel.torch)[:, asset_cfg.joint_ids]

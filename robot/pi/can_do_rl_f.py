@@ -1,11 +1,11 @@
-CTRL_VER = 'RL33'          # RL-only controller: homing + stand-up, then RUN_MODE
-RUN_MODE = 'rl'        # 'check': passive sensor / mapping check (nothing is sent after stand-up)
+CTRL_VER = 'RL58'          # RL-only controller: homing + stand-up, then RUN_MODE
+RUN_MODE = 'rl'         # 'check': passive sensor / mapping check (nothing is sent after stand-up)
                           # 'rl'   : policy walking (rl_ctrl.py), stop with the button -> damping mode
                           # 'hold' : static test, hold the default pose and log angles + all drive currents
                           #          (robot lifted, feet free; rl_ctrl.run_hold), stop with the button
                           # 'chirp': actuator identification sweep on all joints, ends by itself
                           #          (robot lifted, feet free; rl_ctrl.run_chirp), button = stop
-POLICY_FILE = 'policy_s2r9b_29600.npz'   # in the same folder as this file (S2R9b2 29600: stairs + roll; previous policy_s2r8_25398.npz)
+POLICY_FILE = 'policy_s2r9b_29600.npz'   # in the same folder as this file (S2R9b2 29600). RL58 (2026-12-22, KJ: "29600 is better"): back from Fix7 38000 (RL57: slower than commanded, more pitching, higher roll currents on the robot)
 TILT_POLICY_FILE = 'policy_tilt_ty1_7300.npz'   # tilt mode (controller m = 1); missing file -> tilt mode stands still
 # emote policies (RL23, controller a = 2 wave / 3 bow / 4 sit held); a missing file -> that emote does nothing
 EMOTE_FILES = {'bow': 'policy_emote_bow_e2_5000.npz',    # E2 multi-emote policy, used for the bow only (4.4 deg RMS)
@@ -35,6 +35,7 @@ buz_pin = 12
 
 
 import queue
+import signal
 import threading
 import RPi.GPIO as GPIO
 GPIO.setmode(GPIO.BCM)
@@ -51,6 +52,10 @@ from fuc_io import (fuc_LED_init, fuc_LED_on, fuc_LED_off, fuc_LED_wait,
 
 fuc_LED_init(fuc_out)
 fuc_BUZ_init(12)
+# RL47: silence the buzzer whenever the program ends (a stop during the endless warning beep left the
+# hardware PWM output on: the buzzer kept sounding with the program gone, 2026-12-13)
+import atexit
+atexit.register(fuc_BUZ_off)
 
 import serial
 ser = serial.Serial('/dev/ttyAMA3', 115200,timeout=0.005)    
@@ -63,6 +68,13 @@ can1 = can.interface.Bus(channel = 'can1', interface = 'socketcan')# socketcan_n
 can1.set_filters(None)
 
 _raw_send = can1.send
+# RL56 (2026-12-22): a full send queue no longer ends the program. 12-21 the re-run homing died with
+# "Transmit buffer full" (ENOBUFS: the MCP2515 on can1 sends one frame at a time and was behind; the roll homing
+# loop sends a remote request and a position frame per pass without a pause). The send is tried again for up to
+# SEND_RETRY_S; only a queue that stays full that long (bus really stuck) still raises as before.
+SEND_RETRY_S = 0.1
+SEND_RETRY_DT = 0.002
+_send_full = {'n': 0, 'frames': 0, 'last_print': 0.0}
 
 
 def _send8(msg, timeout=None):
@@ -73,7 +85,23 @@ def _send8(msg, timeout=None):
             and len(msg.data) < 8):
         msg.data = bytearray(msg.data) + bytearray(8 - len(msg.data))
         msg.dlc = 8
-    return _raw_send(msg, timeout)
+    dl = None
+    while True:
+        try:
+            return _raw_send(msg, timeout)
+        except can.CanOperationError:
+            now = t.monotonic()
+            if dl is None:
+                dl = now + SEND_RETRY_S
+                _send_full['frames'] += 1
+            elif now >= dl:
+                raise
+            _send_full['n'] += 1
+            if now - _send_full['last_print'] > 1.0:
+                _send_full['last_print'] = now
+                print(f"can1 send queue full: frame 0x{msg.arbitration_id:03X} waits "
+                      f"({_send_full['frames']} frames delayed, {_send_full['n']} retries so far)")
+            t.sleep(SEND_RETRY_DT)
 
 
 can1.send = _send8
@@ -107,7 +135,10 @@ if RUN_MODE == 'rl':
                   'clip', emote_policies[_k].clip, 'self-test err', f'{emote_policies[_k].selftest_err:.1e}')
         else:
             print('emote', _k, _f, 'not found: button ignored')
-imu = rl_io.ImuReader('can0')
+# RL55 (2026-12-22): IMU = Wheeltec / Yesense H30 on USB (rl_imu_h30.H30Reader, body frame, mount checked on the robot
+# with imu_h30_steps.py tilt) instead of the MW-AHRS on can0. Same interface; no frames -> start refused (E6).
+import rl_imu_h30
+imu = rl_imu_h30.H30Reader()
 
 CMD_ZERO = {'m': 0, 'vx': 0, 'vz': 0, 'vr': 0,
        'tr': 0, 'tp': 0, 'ty': 0, 'a': 0, 'h': 0}
@@ -170,6 +201,124 @@ def parse_line(s):
 cmd_cnt = [0]                 # parsed controller lines (for the rate print)
 
 
+# RL40: stop / homing buttons of the controller, sent in the action field of the command line:
+#   a = 8 stop   : works in every phase. While the policy runs it is the same as the stop button on the robot
+#                  (damping mode, log saved). During the start-up (homing, button waits, stand-up) the main
+#                  thread is interrupted, all drives go to damping mode and the program waits like after a stop.
+#   a = 9 homing : accepted only in the stopped state (after any stop: button, controller, battery, fall, ...).
+#                  The program then restarts itself (same as a restart of quad.service): start-up check, beep,
+#                  homing. Outside the stopped state the controller gets "homing refused" (W5, RL53).
+#   a = 7 start  : (RL54) accepted only in the ready state = after a start that was refused for the tilt. The robot
+#                  still stands on its legs (position control): the start checks run again and the policy starts, no
+#                  homing. The button on the robot does the same (hold 0.4 s). Stop works in the ready state too.
+# One valid stop line is enough; homing and start need HOME_LINES lines in a row (the controller repeats it).
+A_START = 7
+A_STOP = 8
+A_HOME = 9
+HOME_LINES = 3
+_rem = {'phase': 'startup',   # 'startup' -> 'run' -> 'stopped'; 'run' <-> 'ready' (start refused for the tilt, RL54)
+        'start': False, 'start_n': -1,       # start_n -1: the code must be gone once before it counts
+        'stop': False, 'halt': False, 'home': False, 'home_n': 0}
+
+
+def remote_buttons(d):
+    """Handle the stop / homing codes of one parsed command line (any thread); the codes never reach the policy."""
+    a = d['a']
+    if a != A_HOME:
+        _rem['home_n'] = 0
+    if a != A_START:
+        _rem['start_n'] = 0
+    if a not in (A_START, A_STOP, A_HOME):
+        return
+    d['a'] = 0
+    for k in ('vx', 'vz', 'vr', 'tr', 'tp', 'ty'):
+        d[k] = 0
+    if a == A_START:
+        if _rem['phase'] == 'ready' and _rem['start_n'] >= 0:
+            _rem['start_n'] += 1
+            if _rem['start_n'] >= HOME_LINES:
+                _rem['start'] = True
+        return
+    if a == A_STOP:
+        if _rem['phase'] == 'stopped':
+            return
+        _rem['stop'] = True
+        if _rem['phase'] == 'startup' and not _rem['halt']:
+            _rem['halt'] = True
+            print('controller stop during the start-up')
+            signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)   # -> _halt_hook in the main thread
+        return
+    _rem['home_n'] += 1
+    if _rem['home_n'] < HOME_LINES:
+        return
+    if _rem['phase'] == 'stopped':
+        _rem['home'] = True
+    else:
+        send_err(5, 'homing refused: stop first', every=2.0, repeat=1, kind='W')   # the robot keeps going
+
+
+def _damp_direct():
+    # damping mode on all 12 drives, sent directly (usable before the send queue exists)
+    for _ in range(2):
+        for n in idl + sidl:
+            try:
+                can1.send(can.Message(arbitration_id=((n << 5) | 0x00D),
+                                      data=list(struct.pack('<ff', 0.0, 0.0)), is_extended_id=False))
+                can1.send(can.Message(arbitration_id=((n << 5) | 0x00B),
+                                      data=list(struct.pack('<II', 2, 1)), is_extended_id=False))
+            except can.CanError as e:
+                print('damp send failed', f'0x{n:03X}', e)
+        t.sleep(0.05)
+
+
+def restart_self():
+    # replace this process by a fresh run of the same program (start-up check, beep, homing)
+    print('restart for homing (controller)')
+    sys.stdout.flush()
+    try:
+        fuc_BUZ_off()
+    except Exception:  # noqa: BLE001
+        pass
+    for close in (ser.close, can1.shutdown, GPIO.cleanup):
+        try:
+            close()
+        except Exception as e:  # noqa: BLE001
+            print('restart: close failed', e)
+    sys.stdout.flush()
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+
+def wait_home_and_restart():
+    # stopped state: all drives in damping mode; only the homing button of the controller leaves it
+    _rem['phase'] = 'stopped'
+    _rem['stop'] = False
+    _rem['home'] = False
+    _rem['home_n'] = 0
+    print('stopped: waiting for the homing button of the controller')
+    while not _rem['home']:
+        t.sleep(0.05)
+    send_err(0, 'homing: restarting')
+    restart_self()
+
+
+def _halt_hook(etype, value, tb):
+    # uncaught exception in the main thread: a controller stop during the start-up ends here
+    if etype is KeyboardInterrupt and _rem['halt'] and _rem['phase'] != 'stopped':
+        try:
+            fuc_BUZ_off()
+        except Exception:  # noqa: BLE001
+            pass
+        t.sleep(0.05)
+        _damp_direct()
+        print('start-up stopped by the controller -> damping mode')
+        send_err(0, 'stopped: controller (start-up)')
+        wait_home_and_restart()
+    sys.__excepthook__(etype, value, tb)
+
+
+sys.excepthook = _halt_hook
+
+
 def send_tel(line):
     # telemetry to the controller (leg odometry, RL21): the ESP32 bridge forwards UART lines to BLE notify;
     # a write error must never stop the walking loop
@@ -182,22 +331,26 @@ def send_tel(line):
 _err_t = {}
 
 
-def send_err(code, text, every=0.0, repeat=3):
+def send_err(code, text, every=0.0, repeat=3, kind='E', status=True):
     # error line to the controller, same format as rl_ctrl.err_line (RL28): <E,code,text*CS>
     # every > 0: at most once per that many seconds for this code (resent while a check keeps failing,
     # so a controller that connects later still gets it)
+    # kind 'W' (RL53): warning line <W,code,text*CS>; the robot keeps going, so no status line with the code follows
+    # status False (RL54): no status line either (the lines of a list before the last one)
     now = t.monotonic()
-    if every > 0 and now - _err_t.get(code, -1e9) < every:
+    if every > 0 and now - _err_t.get((kind, code), -1e9) < every:
         return
-    _err_t[code] = now
-    txt = ''.join(ch if 32 <= ord(ch) < 127 and ch not in ',*<>' else ' ' for ch in str(text))[:48]
-    body = f'E,{int(code)},{txt}'
+    _err_t[(kind, code)] = now
+    txt = ''.join(ch if 32 <= ord(ch) < 127 and ch not in ',*<>' else ' ' for ch in str(text))[:80]    # RL54: 48 -> 80
+    body = f'{kind},{int(code)},{txt}'
     c = 0
     for ch in body:
         c ^= ord(ch)
     for _ in range(repeat):
         send_tel(f'<{body}*{c:02X}\n')
         t.sleep(0.03)
+    if kind != 'E' or not status:
+        return
     vb = _vb_v
     st = f'T,{int(code)},-1,0,0,{int(round(vb * 100)) if vb is not None else -1}'   # RL31 status line: no speed
     c = 0
@@ -217,13 +370,60 @@ def uart_thread():
             d = parse_line(line.strip('\r'))
             if d is None:
                 continue
+            remote_buttons(d)
+            now = t.monotonic()
+            active = any(d[k] for k in ('m', 'vx', 'vz', 'vr', 'tr', 'tp', 'ty', 'a'))
             with cmd_lock:
-                cmd.update(d)
-                cmd_last = t.monotonic()
                 cmd_cnt[0] += 1
+                if active:
+                    _term['hold'] = now + TERM_HOLD_S     # the controller is in use: terminal lines are dropped
+                elif now - _term['last'] < CMD_TIMEOUT:
+                    continue                              # neutral controller line while the terminal drives
+                cmd.update(d)
+                cmd_last = now
         if len(buf) > 256:
             buf = ''
         t.sleep(0.005)
+
+
+# RL37: test input from a terminal on the Pi (ssh). Lines in the UART format <m,vx,vz,vr,tr,tp,ty,a,h*CS> sent as
+# UDP datagrams to 127.0.0.1:TERM_PORT (sender: cmd_term.py) go through parse_line like controller lines, with the
+# same limits and the same CMD_TIMEOUT (no line for 0.5 s = zero command). The socket is bound to the loopback
+# address only. Any non-neutral controller line takes over for TERM_HOLD_S; the stop button works as always.
+TERM_CMD = True
+TERM_PORT = 5599
+TERM_HOLD_S = 2.0
+_term = {'last': -1e9, 'hold': -1e9, 'n': 0}
+
+
+def term_thread():
+    global cmd_last
+    import socket
+    sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sk.bind(('127.0.0.1', TERM_PORT))
+    while True:
+        try:
+            data = sk.recv(256)
+        except OSError:
+            t.sleep(0.05)
+            continue
+        for line in data.decode('ascii', 'ignore').split('\n'):
+            d = parse_line(line.strip('\r '))
+            if d is None:
+                continue
+            remote_buttons(d)
+            now = t.monotonic()
+            with cmd_lock:
+                if now < _term['hold']:
+                    continue
+                cmd.update(d)
+                cmd_last = now
+                _term['last'] = now
+                cmd_cnt[0] += 1
+                _term['n'] += 1
+                first = _term['n'] == 1
+            if first:
+                print('terminal command input in use (127.0.0.1:%d)' % TERM_PORT)
 
 print('h')
 
@@ -292,25 +492,33 @@ def node_check(node, need_closed=False):
     if hb is None and me is None and ee is None:
         return False, 'no answer'
 
+    # RL54: 'err axis 0x40 motor 0x8 encoder 0x100 controller flag state 1'; 'motor flag' / 'encoder flag' only when
+    # the heartbeat shows the error but its number did not come
     errs = []
+    mv = ev = 0
+    if me is not None:
+        mv = struct.unpack('<Q', me[:8])[0] if len(me) >= 8 else struct.unpack('<I', me[:4])[0]
+    if ee is not None:
+        ev = struct.unpack('<I', ee[:4])[0]
+    ax_err = m_f = e_f = c_f = 0
+    ax_st = 8
     if hb is not None:
         ax_err, ax_st, m_f, e_f, c_f = struct.unpack('<IBBBB', hb[:8])
-        if ax_err: errs.append(f'axis 0x{ax_err:X}')
-        if m_f:    errs.append('motor flag')
-        if e_f:    errs.append('encoder flag')
-        if c_f & 0x01: errs.append('controller flag')
-        if need_closed and ax_st != 8: errs.append(f'state {ax_st} (not closed loop)')
-    elif need_closed:
+    if ax_err:
+        errs.append(f'axis 0x{ax_err:X}')
+    if mv or m_f:
+        errs.append(f'motor 0x{mv:X}' if mv else 'motor flag')
+    if ev or e_f:
+        errs.append(f'encoder 0x{ev:X}' if ev else 'encoder flag')
+    if c_f & 0x01:
+        errs.append('controller flag')
+    if need_closed and hb is None:
         errs.append('no heartbeat')
-    if me is not None:
-        v = struct.unpack('<Q', me[:8])[0] if len(me) >= 8 else struct.unpack('<I', me[:4])[0]
-        if v: errs.append(f'motor 0x{v:X}')
-    if ee is not None:
-        v = struct.unpack('<I', ee[:4])[0]
-        if v: errs.append(f'encoder 0x{v:X}')
+    elif need_closed and ax_st != 8:
+        errs.append(f'state {ax_st}')             # 8 = closed loop
 
     if errs:
-        return False, 'err ' + ', '.join(errs)
+        return False, 'err ' + ' '.join(errs)
     return True, 'ok'
 
 
@@ -323,18 +531,17 @@ def scan_after_homing():
         if not ok:
             ok, why = node_check(n, need_closed=True)      # second look, rules out a missed frame
         if not ok:
-            bad.append((n, why))
+            bad.append((n, ('roll ' if n in sidl else '') + f'0x{n:03X} {why}'))
     if not bad:
         print('scan ok: all 12 nodes')
         return
-    for n, why in bad:
-        print('scan', f'0x{n:03X}', why)
+    for _, txt in bad:
+        print('scan', txt)
     print('scan failed - fix the drive(s) and restart the program')
     fuc_BUZ_on(0, 0.1, 0.05)
-    msg = 'scan ' + ' | '.join(f'0x{n:03X} {why}' for n, why in bad)
     while True:
-        send_err(7, msg, every=2.0)                 # RL29: the controller shows the failed scan
-        t.sleep(1.0)
+        send_list(8, bad, 'scan ')                  # RL29: the controller shows the failed scan (RL54: every drive, E8)
+        t.sleep(2.0)
 
 
 #can1 = can.interface.Bus(channel = 'can1', bustype = 'socketcan')# socketcan_native
@@ -443,46 +650,60 @@ def vel_stop(id):
 
 print('call')
 idl = [0x010,0x011,0x012,0x013,0x014,0x015,0x016,0x017]
-# roll drives per code leg (RL, RR, FL, FR). KJ 2026-12-01: the four roll motors were remounted turned 180 deg
-# about yaw, so the ids moved to the diagonal leg (checked with node_wiggle.py). Was [0x018,0x019,0x020,0x021].
-# Diagonal legs share the ccw_list sign (RL/FR cw, RR/FL ccw), so homing and signs stay as they were.
-sidl = [0x021,0x020,0x019,0x018]
+# roll drives per code leg (RL, RR, FL, FR). KJ 2026-12-01 had the four roll motors remounted turned 180 deg about
+# yaw (ids on the diagonal leg, [0x021,0x020,0x019,0x018], RL27 .. RL53). KJ 2026-12-21: back to the old mounting and
+# the old ids: RL 0x018, RR 0x019, FL 0x020, FR 0x021 (check with node_wiggle.py before the first walk).
+# Diagonal legs share the ccw_list sign (RL/FR cw, RR/FL ccw), so homing and signs stay as they are.
+sidl = [0x018,0x019,0x020,0x021]
 tgl = 0
 
 
 
 
+# RL54: every round looks at all 12 drives and the IMU and reports every failing part (before: only the first one).
+# The program goes on only when one whole round is clean. RL34: all three IMU streams must be fresh.
+IMU_NAMES = {0x33: 'acc', 0x34: 'gyro', 0x35: 'euler'}
+CHECK_SEND_S = 2.0        # s, the list is sent again this often (at once when it changed)
+
+
+def start_check_round(last_bad=()):
+    """One look at every drive and the IMU -> list of (part, text), empty when everything is fine."""
+    bad = []
+    for n in idl + sidl:
+        ok, why = node_check(n)
+        if not ok and n not in last_bad:
+            ok, why = node_check(n)               # second look, rules out a missed frame
+        if not ok:
+            bad.append((n, ('roll ' if n in sidl else '') + f'0x{n:03X} {why}'))
+    now = t.monotonic()
+    with imu.lock:
+        miss = [IMU_NAMES[k] for k in sorted(imu.tk) if imu.cnt[k] == 0 or now - imu.tk[k] > 0.3]
+    if miss:
+        bad.append(('imu', 'imu no data ' + ' '.join(miss)))
+    return bad
+
+
+def send_list(code, bad, prefix=''):
+    """One error line per failing part: '<prefix>k/N text'; the status line follows the last one only."""
+    for k, (_, txt) in enumerate(bad, 1):
+        send_err(code, f'{prefix}{k}/{len(bad)} {txt}', repeat=1, status=k == len(bad))
+
+
 start_err = False         # RL29: a failed start-up check was sent to the controller
-kill_msg = 0
-ci = 0
-while ci < len(idl):
-    ok, why = node_check(idl[ci])
-    if ok:
-        ci = ci + 1
-    print('stand', f'0x{idl[ci-1 if ok else ci]:03X}', why, '['+str(ci)+'/'+str(len(idl))+']')
-    if not ok:
-        send_err(6, f'0x{idl[ci]:03X} {why} ({ci}/{len(idl)} ok)', every=2.0)
-        start_err = True
-    if not ok and kill_msg == 0:
+_bad, _sent, _sent_t = [], None, -1e9
+while True:
+    _bad = start_check_round([p for p, _ in _bad])
+    if not _bad:
+        break
+    print(f'start check: {len(_bad)} failing: ' + ' | '.join(x for _, x in _bad))
+    if _bad != _sent or t.monotonic() - _sent_t >= CHECK_SEND_S:
+        send_list(7, _bad)
+        _sent, _sent_t = _bad, t.monotonic()
+    if not start_err:
         fuc_BUZ_on(0, 0.1, 0.05)
-        kill_msg = 1
-print('no er')
-
-
-kill_msg = 0
-ci = 0
-while ci < len(sidl):
-    ok, why = node_check(sidl[ci])
-    if ok:
-        ci = ci + 1
-    print('stand', f'0x{sidl[ci-1 if ok else ci]:03X}', why, '['+str(ci)+'/'+str(len(sidl))+']')
-    if not ok:
-        send_err(6, f'roll 0x{sidl[ci]:03X} {why} ({ci}/{len(sidl)} ok)', every=2.0)
-        start_err = True
-    if not ok and kill_msg == 0:
-        fuc_BUZ_on(0, 0.1, 0.05)
-        kill_msg = 1
-print('no er 2')
+    start_err = True
+    t.sleep(0.1)
+print('start check ok: 12 drives, imu', dict(imu.cnt))
 if start_err:
     send_err(0, 'actuator check ok')          # replaces the red banner on the controller
 #t.sleep(3)
@@ -491,9 +712,33 @@ ccw_list =[1,2,5,6,9,10]
 
 fuc_BUZ_off()
 
-#fuc_BUZ_on(1, 0, 0 ,5)
-#fuc_BUZ_wait()
+# RL40: controller lines are read from here on, so its stop button works during the homing and the stand-up
+threading.Thread(target=uart_thread, daemon=True).start()
 
+
+def phase_thread():
+    # RL46: program phase to the controller twice a second, <P,n*CS>: 0 start-up (check, homing, stand-up),
+    # 1 running (RUN_MODE), 2 stopped (damping, waiting for the homing button), 3 ready (RL54: start refused for the
+    # tilt; the legs hold the robot, waiting for a new start or the stop). The controller page (v55) enables
+    # its homing button only in phase 2; homing in another phase is refused here anyway (remote_buttons).
+    code = {'startup': 0, 'run': 1, 'stopped': 2, 'ready': 3}
+    while True:
+        body = f"P,{code.get(_rem['phase'], 0)},2"      # 2 = error numbers of RL54 (E5 split, E7 check, E8 scan)
+        c = 0
+        for ch in body:
+            c ^= ord(ch)
+        send_tel(f'<{body}*{c:02X}\n')
+        t.sleep(0.5)
+
+
+threading.Thread(target=phase_thread, daemon=True).start()
+if TERM_CMD:
+    threading.Thread(target=term_thread, daemon=True).start()
+
+# RL34: checks done -> 3 s continuous beep, 1 s pause, then the homing starts
+print('homing starts after the beep')
+fuc_BUZ_on(1, 0.1, 0.0, 3)
+fuc_BUZ_wait()
 t.sleep(1)
 chtf = True
 
@@ -1024,8 +1269,6 @@ while iid < len(sidl):
     iid = iid + 1
 
 
-trd(target=uart_thread, daemon=True).start()
-
 fuc_BUZ_on(1, 0.4, 0.05,2)
 
 tm = None
@@ -1096,7 +1339,9 @@ _btn = {'armed': False, 'n': 0}
 
 
 def stop_req():
-    # True after the button was released once and then held for 3 ticks (60 ms)
+    # True after the button was released once and then held for 3 ticks (60 ms), or on the controller stop (RL40)
+    if _rem['stop']:
+        return True
     p = GPIO.input(fuc_in) == tgl
     if not _btn['armed']:
         if not p:
@@ -1106,15 +1351,55 @@ def stop_req():
     return _btn['n'] >= 3
 
 
+START_HOLD_S = 0.4              # s, the robot's button held this long = start (same as the first start press)
+
+
+def wait_ready():
+    """RL54: after a start refused for the tilt. The legs keep holding the standing pose, so the robot can be put on
+    another spot. Returns True on a start (controller a = 7 or the button on the robot), False after a stop or a low
+    battery (damping mode already set)."""
+    _rem['start'] = False
+    _rem['start_n'] = -1                        # a start code still being sent must end first
+    _rem['phase'] = 'ready'
+    print('ready: put the robot level, then press start (robot button or controller); no homing needed')
+    released, t0 = False, None
+    while True:
+        if _rem['stop']:
+            why, code = 'stopped: controller', 0
+            break
+        if bat_low():
+            why, code = 'battery low', 1
+            break
+        now = t.monotonic()
+        if GPIO.input(fuc_in) == tgl:
+            if released:
+                t0 = now if t0 is None else t0
+        else:
+            released, t0 = True, None
+        if _rem['start'] or (t0 is not None and now - t0 >= START_HOLD_S):
+            _btn['armed'], _btn['n'] = False, 0   # this press must not count as the stop press
+            _rem['phase'] = 'run'
+            return True
+        t.sleep(0.02)
+    damp_all()
+    print('ready state left:', why, '-> damping mode')
+    send_err(code, why)
+    return False
+
+
+_rem['phase'] = 'run'                   # from here the controller stop goes through stop_req (damping, log saved)
 if RUN_MODE == 'check':
     rl_io.run_check(enc, imu, jmap, last_tgt, get_cmd, cmd_cnt, bat_low, TICK, ver=CTRL_VER)
 elif RUN_MODE == 'rl':
-    while GPIO.input(fuc_in) == tgl:             # the start press may still be held
-        t.sleep(0.02)
-    fuc_BUZ_on(1, 0.1, 0.05, 2)
-    rl_ctrl.run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send_pos, damp_all, bat_low, stop_req,
-                   TICK, ver=CTRL_VER, send_msg=cq.put, tilt_policy=tilt_policy, send_tel=send_tel, get_vbat=get_vbat,
-                   emote_policies=emote_policies)
+    while True:
+        while GPIO.input(fuc_in) == tgl:         # the start press may still be held
+            t.sleep(0.02)
+        fuc_BUZ_on(1, 0.1, 0.05, 2)
+        res = rl_ctrl.run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send_pos, damp_all, bat_low, stop_req,
+                             TICK, ver=CTRL_VER, send_msg=cq.put, tilt_policy=tilt_policy, send_tel=send_tel,
+                             get_vbat=get_vbat, emote_policies=emote_policies)
+        if res != rl_ctrl.REFUSED_TILT or not wait_ready():      # RL54: refused for the tilt -> start again
+            break
     fuc_BUZ_on(1, 0.1, 0.0, 0.6)                # same long beep as the homing confirm
     fuc_BUZ_wait()
 elif RUN_MODE == 'hold':
@@ -1133,3 +1418,5 @@ elif RUN_MODE == 'chirp':
     fuc_BUZ_wait()
 
 print("saik")
+if RUN_MODE != 'check':
+    wait_home_and_restart()             # RL40: stay alive in the stopped state; the homing button restarts

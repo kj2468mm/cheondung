@@ -53,8 +53,8 @@
 
   <path class="can" d="M490 312 H622 V110 H734"/>
   <text x="636" y="250" class="l" fill="#1f5fbf" transform="rotate(-90 636 236)">can1 · 250 kbit/s</text>
-  <path class="can" d="M172 330 H370"/>
-  <text x="184" y="323" class="l" fill="#1f5fbf">can0 · 500 kbit/s</text>
+  <path class="ser" d="M172 330 H300 V416 H364"/>
+  <text x="184" y="323" class="l" fill="#6b7280">USB · 200 Hz</text>
   <path d="M422 345 V394 M438 345 V394" stroke="#2b303b" stroke-width="3"/>
   <text x="448" y="366" class="l" fill="#2b303b">40-pin header</text>
   <text x="448" y="380" class="l" fill="#2b303b">5 V + SPI</text>
@@ -163,7 +163,7 @@
   </g>
   <text x="812" y="392" class="n" style="text-anchor:start">Jetson Nano 4 GB</text>
   <text x="812" y="407" class="d" style="text-anchor:start">depth encoder (TensorRT)</text>
-  <text x="812" y="421" class="d" style="text-anchor:start">32 values at 10 Hz</text>
+  <text x="812" y="421" class="d" style="text-anchor:start">32 values at 20 Hz</text>
 
   <!-- IMU -->
   <g transform="translate(120 330)">
@@ -172,7 +172,7 @@
     <path d="M26 8 l-7 -4 v8 z" fill="#c0392b"/><path d="M-10 -18 l-4 7 h8 z" fill="#1e8a4c"/><path d="M-30 20 l8 0 l-4 -7 z" fill="#1f5fbf"/>
   </g>
   <text x="68" y="296" class="n" style="text-anchor:start">IMU</text>
-  <text x="100" y="296" class="d" style="text-anchor:start">MW-AHRS</text>
+  <text x="100" y="296" class="d" style="text-anchor:start">H30</text>
 
   <!-- ESP32 bridge -->
   <g transform="translate(120 440)">

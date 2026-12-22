@@ -6,7 +6,10 @@ from isaaclab_rl.rsl_rl import (
     RslRlMLPModelCfg,
     RslRlOnPolicyRunnerCfg,
     RslRlPpoAlgorithmCfg,
+    RslRlSymmetryCfg,
 )
+
+from isaaclab_tasks.core.velocity.config.cheondung import symmetry as cheondung_symmetry
 
 
 @configclass
@@ -567,3 +570,313 @@ class CheondungStudentS2R11oPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
     """S2R round 11o (S2R11l + downward speed cost over the last 30 mm of the swing), same algorithm as S2R9."""
 
     experiment_name = "cheondung_student_s2r11o"
+
+
+@configclass
+class CheondungStudentS2R11pPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """S2R round 11p (S2R11o + backward foot speed in the same near-ground band), same algorithm as S2R9."""
+
+    experiment_name = "cheondung_student_s2r11p"
+
+
+@configclass
+class CheondungStudentS2R11qPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """S2R round 11q (S2R11p with the near-ground cost weight -2.0), same algorithm as S2R9."""
+
+    experiment_name = "cheondung_student_s2r11q"
+
+
+@configclass
+class CheondungStudentS2R11rPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """S2R round 11r (S2R11q with back_weight 2.0), same algorithm as S2R9."""
+
+    experiment_name = "cheondung_student_s2r11r"
+
+
+@configclass
+class CheondungStudentS2R11sPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """S2R round 11r (S2R11r with the near-ground band 0.04 m), same algorithm as S2R9."""
+
+    experiment_name = "cheondung_student_s2r11s"
+
+
+@configclass
+class CheondungStudentS2R11tPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """S2R round 11t (S2R11r with the swing apex floor 0.040 m), same algorithm as S2R9."""
+
+    experiment_name = "cheondung_student_s2r11t"
+
+
+S2R11U_MIRROR_LOSS_COEFF = 0.5
+
+
+@configclass
+class CheondungStudentS2R11uPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """S2R round 11u (S2R11r + left-right mirror loss on the actor), otherwise the S2R9 algorithm.
+
+    Mirror loss, not data augmentation: the run starts from the asymmetric model_29600, and augmentation would
+    reuse the old log-probabilities of the original samples for their mirror images.
+    """
+
+    experiment_name = "cheondung_student_s2r11u"
+
+    def __post_init__(self):
+        self.algorithm.symmetry_cfg = RslRlSymmetryCfg(
+            use_data_augmentation=False,
+            use_mirror_loss=True,
+            mirror_loss_coeff=S2R11U_MIRROR_LOSS_COEFF,
+            data_augmentation_func=cheondung_symmetry.compute_symmetric_states,
+        )
+
+
+@configclass
+class CheondungStudentS2R11vPPORunnerCfg(CheondungStudentS2R11uPPORunnerCfg):
+    """S2R round 11v (S2R11u + tracking-gated landing cost boost), same algorithm as S2R11u."""
+
+    experiment_name = "cheondung_student_s2r11v"
+
+
+@configclass
+class CheondungStudentHoles1PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Camera stage teacher, round Holes1 (StudentHoles1 task): Perc1 actor layout on the hole terrain."""
+
+    experiment_name = "cheondung_holes1"
+
+
+CAM1_DESIRED_KL = 0.005  # S2R9: 0.01; smaller policy steps so that the 31600 walking moves slowly
+
+
+@configclass
+class CheondungStudentCam1PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Camera stage teacher, round Cam1 (StudentCam1 task): Perc1 actor layout, S2R11r walking from model 31600."""
+
+    experiment_name = "cheondung_cam1"
+
+    def __post_init__(self):
+        self.algorithm.desired_kl = CAM1_DESIRED_KL
+
+
+@configclass
+class CheondungStudentFix1PPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """Fix1 (31600 defect fix: quiet standing, roll splay at speed), same algorithm as S2R9."""
+
+    experiment_name = "cheondung_fix1"
+
+
+@configclass
+class CheondungStudentFix1bPPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """Fix1b (Fix1 with an ungated stand_quiet), same algorithm as S2R9."""
+
+    experiment_name = "cheondung_fix1b"
+
+
+@configclass
+class CheondungStudentFix3PPORunnerCfg(CheondungStudentFix1bPPORunnerCfg):
+    """Fix3 (Fix1c rewards on the corrected actuator / encoder model), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_fix3"
+
+
+@configclass
+class CheondungStudentFix4PPORunnerCfg(CheondungStudentFix1bPPORunnerCfg):
+    """Fix4 (Fix3 + standing roll current cost, wider CoM / delay ranges), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_fix4"
+
+
+@configclass
+class CheondungStudentFix4bPPORunnerCfg(CheondungStudentFix1bPPORunnerCfg):
+    """Fix4b (Fix4 with the standing roll current cost x5, delay 3-7), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_fix4b"
+
+
+@configclass
+class CheondungStudentFix4cPPORunnerCfg(CheondungStudentFix1bPPORunnerCfg):
+    """Fix4c (Fix3 + standing roll current cost only), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_fix4c"
+
+
+@configclass
+class CheondungStudentFix5PPORunnerCfg(CheondungStudentFix1bPPORunnerCfg):
+    """Fix5 (Fix3 + relaxed stairs_down curriculum rule), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_fix5"
+
+
+@configclass
+class CheondungStudentFix6PPORunnerCfg(CheondungStudentFix1bPPORunnerCfg):
+    """Fix6 (Fix5 + pair_air_gap cost), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_fix6"
+
+
+@configclass
+class CheondungStudentFix7PPORunnerCfg(CheondungStudentFix1bPPORunnerCfg):
+    """Fix7 (Fix5 + swing descent below_band), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_fix7"
+
+
+@configclass
+class CheondungStudentStairs1PPORunnerCfg(CheondungStudentFix1bPPORunnerCfg):
+    """Stairs1 (stairs specialist from Fix7 38000), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_stairs1"
+
+
+@configclass
+class CheondungStudentStairsT1PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """StairsT1 (stairs teacher: Stairs1 + fine height scan in the actor), S2R9 algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_stairst1"
+
+
+@configclass
+class CheondungStudentStairsT2PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """StairsT2 (StairsT1 + foot_climb_gain / lead_raise_gain, ledges up 12-25 cm), same algorithm, own experiment
+    folder."""
+
+    experiment_name = "cheondung_stairst2"
+
+
+@configclass
+class CheondungStudentStairsT3PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """StairsT3 (StairsT2 + body touch allowed on the climbing tiles), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_stairst3"
+
+
+@configclass
+class CheondungStudentJump1PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump1 (jump-up specialist from StairsT3 5997), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_jump1"
+
+
+@configclass
+class CheondungStudentJump2PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump2 (Jump1 + tip-over charge and pitch cost, from Jump1 7996), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_jump2"
+
+
+@configclass
+class CheondungStudentJump3PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump3 (Jump2 + stairs-up zones with deeper treads, from Jump2 9995), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_jump3"
+
+
+@configclass
+class CheondungStudentDown1PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Down1 (first down teacher, from StairsT3 5997), same algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_down1"
+
+
+@configclass
+class CheondungStudentJump4PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump4 (Jump2 + longer / cheaper body support on the up tiles, from Jump2 9995), same algorithm, own
+    experiment folder."""
+
+    experiment_name = "cheondung_jump4"
+
+
+@configclass
+class CheondungStudentDown2PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Down2 (Down1 + nose-dive cost and fall charge on the down tiles, from Down1 7996), same algorithm, own
+    experiment folder."""
+
+    experiment_name = "cheondung_down2"
+
+
+@configclass
+class CheondungStudentDown3PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Down3 (Down1 + per-foot descent pay, fall charge, nose-down cost from 42 deg; from Down1 7996), same
+    algorithm, own experiment folder."""
+
+    experiment_name = "cheondung_down3"
+
+
+@configclass
+class CheondungStudentJump5PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump5 (Jump4 + tip-over charge -10 + sideways-lean cost, from Jump4 11994), same algorithm, own experiment
+    folder."""
+
+    experiment_name = "cheondung_jump5"
+
+
+@configclass
+class CheondungStudentJump6PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump6 (Jump5 + nose-up pitch cost on the stairs + stairs 16-28 cm, from Jump5 13993), same algorithm, own
+    experiment folder."""
+
+    experiment_name = "cheondung_jump6"
+
+
+@configclass
+class CheondungStudentJump7PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump7 (Jump5 env, from Jump5 13993): action clip 5 -> 9 (9 x 0.25 rad = 129 deg target offset) so the hip
+    targets reach the joint target clamps. Deployment of this policy must clip the outputs at 9 as well."""
+
+    experiment_name = "cheondung_jump7"
+    clip_actions = 9.0
+
+
+@configclass
+class CheondungStudentJump9PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump9 (Jump5 + stall_tracking_cut, tip-over -15): look-ahead 2 s -> 5 s (gamma 0.99 -> 0.996 at 50 Hz), own
+    experiment folder."""
+
+    experiment_name = "cheondung_jump9"
+
+    def __post_init__(self):
+        self.algorithm.gamma = 0.996
+
+
+@configclass
+class CheondungStudentJump10PPORunnerCfg(CheondungStudentPerc1PPORunnerCfg):
+    """Jump10 (Jump5 task unchanged, from Jump5 13993 with the action std reset to 0.7 by cheondung_set_std.py):
+    entropy 0.005 -> 0.002. Why: the roll and knee std grew 1.3 -> 3.1 over Jump4..Jump9 (their targets sit on the
+    action clip or the joint clamps, so the noise costs nothing and the entropy bonus pushes it up); 0.5-0.8 rad of
+    random roll / knee target per step hides the fine balance needed at 23-25 cm steps."""
+
+    experiment_name = "cheondung_jump10"
+
+    def __post_init__(self):
+        self.algorithm.entropy_coef = 0.002
+
+
+@configclass
+class CheondungStudentJump11PPORunnerCfg(CheondungStudentJump10PPORunnerCfg):
+    """Jump11 (Jump5 task unchanged, from Jump10b 17991): Jump10 runner (entropy 0.002) + action clip 5 -> 9, the
+    Jump7 change retried with the low action noise. Why: in the Jump10b dumps (0.31 m tread, 20-25 cm steps) the hip
+    targets still sit on the clip (+-1.25 rad) for 30-40 % (RL hip) / 13-20 % (RR hip) / 10-20 % (front hips) of the
+    upright time; Jump7 tried clip 9 with a std of 2.1-2.9 on roll / knee, which may have hidden the gain.
+    Deployment of this policy must clip the outputs at 9 as well (eval task Isaac-Velocity-Rough-S2R8M5JumpC9)."""
+
+    experiment_name = "cheondung_jump11"
+    clip_actions = 9.0
+
+
+@configclass
+class CheondungStudentStairsT1C9PPORunnerCfg(CheondungStudentStairsT1PPORunnerCfg):
+    """Eval runner for policies trained with clip_actions 9 (Jump7): StairsT1 runner with the same clip."""
+
+    clip_actions = 9.0
+
+
+@configclass
+class CheondungStudentCam2PPORunnerCfg(CheondungStudentCam1PPORunnerCfg):
+    """Camera stage teacher, round Cam2 (StudentCam2 task): Cam1 runner, own experiment folder."""
+
+    experiment_name = "cheondung_cam2"
+
+
+@configclass
+class CheondungStudentFlat1PPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """Flat1 (flat-ground specialist from S2R9b 29600), same algorithm as S2R9, own experiment folder."""
+
+    experiment_name = "cheondung_flat1"

@@ -9,10 +9,11 @@ Usage:  python3 node_wiggle.py [node] [amp_turn] [cycles]
         python3 node_wiggle.py 0x018            (default amp 0.3 motor turn, 3 cycles)
 Roll drives: 1 motor turn = 10 deg joint (36:1), so 0.3 turn = 3 deg.
 
-Expected place (can_do_rl_f.py: idl / sidl, code legs 0 RL, 1 RR, 2 FL, 3 FR; rolls as of RL27):
+Expected place (can_do_rl_f.py: idl / sidl, code legs 0 RL, 1 RR, 2 FL, 3 FR; rolls as of RL54, old mounting again
+since 2026-12-21; RL27 .. RL53 had 0x018 FR, 0x019 FL, 0x020 RR, 0x021 RL):
   0x010 RL hip   0x011 RL knee   0x012 RR hip   0x013 RR knee
   0x014 FL hip   0x015 FL knee   0x016 FR hip   0x017 FR knee
-  0x018 FR roll  0x019 FL roll   0x020 RR roll  0x021 RL roll
+  0x018 RL roll  0x019 RR roll   0x020 FL roll  0x021 FR roll
 """
 
 import os
@@ -25,7 +26,7 @@ import can
 
 PLACE = {0x010: 'RL hip', 0x011: 'RL knee', 0x012: 'RR hip', 0x013: 'RR knee',
          0x014: 'FL hip', 0x015: 'FL knee', 0x016: 'FR hip', 0x017: 'FR knee',
-         0x018: 'FR roll', 0x019: 'FL roll', 0x020: 'RR roll', 0x021: 'RL roll'}
+         0x018: 'RL roll', 0x019: 'RR roll', 0x020: 'FL roll', 0x021: 'FR roll'}
 AXIS_STATE = {0: 'undefined', 1: 'idle', 8: 'closed_loop'}
 AMP_MAX = 1.0          # motor turns, safety cap
 HALF_S = 0.8           # time at each side [s]

@@ -13,8 +13,18 @@ tgt = 0.25 * clip(a, +-5) exactly as on the Pi (before the actuator target clamp
 Usage (from the IsaacLab folder, while no training is running):
     uv run --extra isaacsim python scripts/cheondung_sim_log.py --task Isaac-Velocity-Rough-StudentS2R3-Cheondung
         --num_envs 32 --viz none --checkpoint <model.pt> physics=isaacsim_physx [--tag name] [--nominal]
-        [--profile robot|v1]
+        [--profile robot|v1|speeds|stand] [--shake roll,yaw,steps] [--obs_noise scale]
+        [--roll_stiction F,c] [--ground_soft k,d] [--hk_stiction scale]
+        [--cmd_log robot_cmd.npz]  (replays the 'cmd' series of a robot run instead of the schedule)
+--shake r,y,k: every k policy steps the base angular velocity gets a random kick, uniform +-r rad/s in roll and
++-y rad/s in yaw (test of how the policy lands when the body shakes as on the robot: body rate rms there is
+about 2x the sim's in roll and 3x in yaw).
 --nominal: drive gain scale fixed at 1 and no joint friction (otherwise the task's randomization is kept).
+--roll_stiction F,c: roll gear friction fixed at stiction F [N*m] and load coefficient c (model M5: 0.15,0.45).
+--ground_soft k,d: compliant contact on the ground material (the robot's feet are TPU 85A; the sim contact is rigid).
+--hk_stiction s: hip / knee stiction ranges times s.
+--obs_noise s: the observation noise of every group times s (0 = off; default 1 = the training noise, which is
+far above the robot's sensor noise: joint speed +-1.5 rad/s against about 0.05 rad/s rms read on the standing robot).
 Output: scripts/sim_log_<tag>.npz
 """
 
@@ -63,15 +73,31 @@ NOMINAL = _pop_arg("--nominal", False)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"sim_log_{TAG}.npz")
 
 PROFILE = _pop_arg("--profile", "robot")
+SHAKE = [float(x) for x in _pop_arg("--shake", "0,0,5").split(",")]
+OBS_NOISE = float(_pop_arg("--obs_noise", "1"))  # scale of the observation noise of every group (0 = off)
+ROLL_STICTION = _pop_arg("--roll_stiction", "")  # "F_s,c": roll stiction [N*m] and load coefficient, fixed
+GROUND_SOFT = _pop_arg("--ground_soft", "")  # "k,d": compliant ground contact, stiffness [N/m] and damping [N*s/m]
+HK_STICTION = float(_pop_arg("--hk_stiction", "1"))  # scale of the hip / knee stiction ranges
+# --cmd_log <npz>: replay the policy commands of a robot run step by step (key "cmd" [T, 3], already scaled and
+# slewed by the Pi), instead of a schedule; every robot gets the same series
+CMD_LOG = _pop_arg("--cmd_log", "")
+# --tile <name>: terrain tile the robots stand on (default flat; with --cmd_log every tile becomes this one), e.g. rough =
+# random bumps, 1 cm high at level 0 (bracket for coarse ground such as asphalt)
+TILE = _pop_arg("--tile", "flat")
 # (duration [s], vx, vy, wz)
 # "robot": the Pi command values of the S2R5 robot tests (2026-11-24 logs): walk 0.46, boost 1.0, side 0.4, turn 1.6
 # "v1": the earlier profile (walk 0.35, boost 0.8), kept to reproduce older sim logs
 SCHEDULES = {
     "robot": [(2.0, 0, 0, 0), (6.0, 0.46, 0, 0), (2.0, 0, 0, 0), (6.0, -0.46, 0, 0), (2.0, 0, 0, 0),
               (4.0, 1.0, 0, 0), (2.0, 0, 0, 0), (4.0, -1.0, 0, 0), (2.0, 0, 0, 0), (4.0, 0, 0.4, 0), (2.0, 0, 0, 0),
-              (4.0, 0, 0, 1.6), (2.0, 0, 0, 0)],
+              (4.0, 0, 0, 1.6), (8.0, 0, 0, 0)],  # long last stop (2026-12-10): standing still is measured 3-8 s after walking
     "v1": [(2.0, 0, 0, 0), (6.0, 0.35, 0, 0), (2.0, 0, 0, 0), (6.0, -0.35, 0, 0), (2.0, 0, 0, 0),
            (4.0, 0.8, 0, 0), (2.0, 0, 0, 0), (4.0, 0, 0.4, 0), (2.0, 0, 0, 0), (4.0, 0, 0, 1.6), (2.0, 0, 0, 0)],
+    # "speeds": forward speed sweep (KJ 2026-12-10: is 0.8 tracked, does a command above the trained 1.0 give more)
+    "speeds": [seg for vx in (0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4) for seg in ((2.0, 0, 0, 0), (5.0, vx, 0, 0), (2.0, 0, 0, 0), (5.0, -vx, 0, 0))]  # walk back to stay on the same tile
+              + [(2.0, 0, 0, 0)],
+    # "stand": walk, then stand for a minute (2026-12-14: how hard do the roll motors hold while standing still)
+    "stand": [(2.0, 0, 0, 0), (4.0, 0.46, 0, 0), (60.0, 0, 0, 0)],
 }
 SCHEDULE = SCHEDULES[PROFILE]
 CMD_ACC = (1.0, 1.0, 2.0)  # Pi command slew while speeding up
@@ -102,9 +128,13 @@ def main():
     env_cfg, agent_cfg = resolve_task_config(args_cli.task, args_cli.agent, play_mode=False)
 
     gen = env_cfg.scene.terrain.terrain_generator
+    if CMD_LOG and TILE in gen.sub_terrains:
+        # a replayed robot run may walk several metres: every tile the same kind, so no robot reaches another terrain
+        for nm, c in gen.sub_terrains.items():
+            c.proportion = 1.0 if nm == TILE else 0.0
     col_names = _terrain_names(gen)
-    if "flat" not in col_names:
-        print(f"[ERROR] no 'flat' terrain column, available: {sorted(set(col_names))}")
+    if TILE not in col_names:
+        print(f"[ERROR] no '{TILE}' terrain column, available: {sorted(set(col_names))}")
         return
     env_cfg.curriculum.terrain_levels = None
     if getattr(env_cfg.curriculum, "push_force", None) is not None:
@@ -121,6 +151,38 @@ def main():
     cmd_cfg.rel_standing_envs = 0.0
     if hasattr(cmd_cfg, "rel_turn_envs"):
         cmd_cfg.rel_turn_envs = 0.0
+    if OBS_NOISE != 1.0:
+        # the training noise (gyro +-0.2 rad/s, joint speed +-1.5 rad/s, ...) is far above the robot's sensor noise
+        for gname, grp in vars(env_cfg.observations).items():
+            if grp is None or not hasattr(grp, "enable_corruption"):
+                continue
+            if OBS_NOISE <= 0.0:
+                grp.enable_corruption = False
+                continue
+            for tname, term in vars(grp).items():
+                nz = getattr(term, "noise", None)
+                if nz is not None and hasattr(nz, "n_min"):
+                    setattr(grp, tname, replace(term, noise=replace(nz, n_min=nz.n_min * OBS_NOISE, n_max=nz.n_max * OBS_NOISE)))
+        print(f"[sim_log] observation noise scale {OBS_NOISE}")
+    if ROLL_STICTION:
+        fs, c = (float(x) for x in ROLL_STICTION.split(","))
+        acts = dict(env_cfg.scene.robot.actuators)
+        acts["roll"] = replace(acts["roll"], stiction_range=(fs, fs), stiction_load_range=(c, c))
+        env_cfg.scene.robot = replace(env_cfg.scene.robot, actuators=acts)
+        print(f"[sim_log] roll stiction {fs} N*m, load coefficient {c}")
+    if GROUND_SOFT:
+        k, d = (float(x) for x in GROUND_SOFT.split(","))
+        env_cfg.scene.terrain.physics_material = replace(
+            env_cfg.scene.terrain.physics_material, compliant_contact_stiffness=k, compliant_contact_damping=d)
+        print(f"[sim_log] compliant ground contact: stiffness {k} N/m, damping {d} N*s/m")
+    if HK_STICTION != 1.0:
+        acts = dict(env_cfg.scene.robot.actuators)
+        sr = acts["hip_knee"].stiction_range
+        sr = ({k: (v[0] * HK_STICTION, v[1] * HK_STICTION) for k, v in sr.items()} if isinstance(sr, dict)
+              else (sr[0] * HK_STICTION, sr[1] * HK_STICTION))
+        acts["hip_knee"] = replace(acts["hip_knee"], stiction_range=sr)
+        env_cfg.scene.robot = replace(env_cfg.scene.robot, actuators=acts)
+        print(f"[sim_log] hip / knee stiction x{HK_STICTION}: {sr}")
     if NOMINAL:
         acts = {}
         for name, act in env_cfg.scene.robot.actuators.items():
@@ -152,9 +214,14 @@ def main():
         policy = runner.get_inference_policy(device=env.unwrapped.device)
 
         u = env.unwrapped
+        _rb = u.scene["robot"]
+        _m = _rb.data.body_mass.torch
+        _b = list(_rb.body_names).index("base")
+        print(f"[mass] urdf {os.path.basename(u.cfg.scene.robot.spawn.asset_path)}: legs {float((_m.sum(1) - _m[:, _b]).mean()):.3f} kg, "
+              f"base {float(_m[:, _b].mean()):.3f} kg (min {float(_m[:, _b].min()):.3f}, max {float(_m[:, _b].max()):.3f}; randomized per env)")
         dev, n = u.device, u.num_envs
         terrain = u.scene.terrain
-        flat_cols = torch.tensor([c for c, nm in enumerate(col_names) if nm == "flat"], device=dev)
+        flat_cols = torch.tensor([c for c, nm in enumerate(col_names) if nm == TILE], device=dev)
         col = flat_cols[torch.randint(len(flat_cols), (n,), device=dev)]
         terrain.terrain_levels[:] = 0
         terrain.terrain_types[:] = col
@@ -173,6 +240,16 @@ def main():
         names = list(robot.joint_names)
         enc_maps = [(act.observed_joint_pos, torch.tensor([names.index(nm) for nm in act._joint_names], device=dev))
                     for act in robot.actuators.values() if hasattr(act, "observed_joint_pos")]
+
+        vel_maps = [(act.observed_joint_vel, torch.tensor([names.index(nm) for nm in act._joint_names], device=dev))
+                    for act in robot.actuators.values() if hasattr(act, "observed_joint_vel")]
+
+        def encoder_qd():
+            # joint velocity as the motor-side encoders report it (equals the link velocity without encoder_vel)
+            qd = robot.data.joint_vel.torch.clone()
+            for fn, ids in vel_maps:
+                qd[:, ids] = fn(qd[:, ids])
+            return qd[:, jids]
 
         def encoder_q():
             q = robot.data.joint_pos.torch.clone()
@@ -201,21 +278,34 @@ def main():
         targets = []
         for dur, vx, vy, wz in SCHEDULE:
             targets += [(vx, vy, wz)] * int(round(dur / dt))
+        replay = None
+        if CMD_LOG:
+            replay = torch.tensor(np.load(CMD_LOG)["cmd"][:, :3], device=dev, dtype=torch.float32)
+            targets = [(0.0, 0.0, 0.0)] * len(replay)
         names_all = list(robot.joint_names)
-        rec = {k: [] for k in ("cmd", "q", "q_enc", "qd", "tgt", "a", "w", "g", "v", "contact", "foot_z", "tau",
+        rec = {k: [] for k in ("cmd", "q", "q_enc", "qd", "qd_enc", "tgt", "a", "w", "g", "v", "contact", "foot_z", "tau",
                                "tau_m")}
         cmd = torch.zeros(3, device=dev)
         acc = torch.tensor(CMD_ACC, device=dev) * dt
         dec = torch.tensor(CMD_DEC, device=dev) * dt
         print(f"[INFO] {n} robots, {len(targets) * dt:.0f} s, saving to {OUT}")
         with torch.inference_mode():
-            for tgt_cmd in targets:
-                raw = torch.tensor(tgt_cmd, device=dev, dtype=torch.float32)
-                slowing = (raw.abs() < cmd.abs()) | (raw * cmd < 0.0)
-                step = torch.where(slowing, dec, acc)
-                cmd = cmd + torch.clamp(raw - cmd, -step, step)
+            for i_step, tgt_cmd in enumerate(targets):
+                if replay is not None:
+                    cmd = replay[i_step]
+                else:
+                    raw = torch.tensor(tgt_cmd, device=dev, dtype=torch.float32)
+                    slowing = (raw.abs() < cmd.abs()) | (raw * cmd < 0.0)
+                    step = torch.where(slowing, dec, acc)
+                    cmd = cmd + torch.clamp(raw - cmd, -step, step)
                 term.vel_command_b[:] = cmd
                 a = policy(obs)
+                if SHAKE[0] > 0.0 or SHAKE[1] > 0.0:
+                    if len(rec["q"]) % int(SHAKE[2]) == 0:
+                        from isaaclab.envs.mdp.events import push_by_setting_velocity
+
+                        push_by_setting_velocity(u, torch.arange(n, device=dev),
+                                                 {"roll": (-SHAKE[0], SHAKE[0]), "yaw": (-SHAKE[1], SHAKE[1])})
                 obs, _, dones, _ = env.step(a)
                 policy.reset(dones)
                 d = robot.data
@@ -228,6 +318,7 @@ def main():
                 rec["q"].append(d.joint_pos.torch[:, jids] - q0)
                 rec["q_enc"].append(encoder_q())
                 rec["qd"].append(d.joint_vel.torch[:, jids])
+                rec["qd_enc"].append(encoder_qd())
                 rec["a"].append(a.clone())
                 rec["tgt"].append(0.25 * torch.clamp(a, -5.0, 5.0))
                 rec["w"].append(d.root_ang_vel_b.torch.clone())

@@ -32,6 +32,9 @@ For all three cases the body angles are exact (s = -1 inverted / upright, +1 fli
     gravity          = (sin theta, -cos theta sin phi, -cos theta cos phi)
 Check after a mount change (RUN_MODE 'check'): body level -> body roll / pitch ~ 0 and 'grav euler' = 'grav acc'
 ~ (0, 0, -1); nose down -> pitch > 0 and gravity x > 0; right side down -> roll > 0 and gravity y < 0.
+io9 (RL55, 2026-12-22): Wheeltec / Yesense H30 over USB (rl_imu_h30.H30Reader) replaces the MW-AHRS. That reader gives
+acc / gyro in the body frame already and ang = [body roll, body pitch, heading] with the signs above, and has
+mount = 'body': identity map, roll0 0, sign +1 (imu_set_mount picks it from the reader, IMU_MOUNT is not used then).
 """
 
 import math as m
@@ -43,7 +46,7 @@ import numpy as np
 
 import can
 
-CTRL_VER_IO = 'io8'
+CTRL_VER_IO = 'io9'
 
 # Heartbeat age [s] before a drive counts as lost. Heartbeats come every 100 ms, but on the busy can1 bus
 # (12 x 50 Hz position commands + 12 x 50 Hz encoder frames, ~70 % load) a drive may drop a few of them
@@ -72,9 +75,10 @@ IMU_SP_MS = 10
 # body axis k = sign * sensor[index] (gyro and accelerometer), set by imu_set_mount()
 _VEC_MAP = {'inverted': ((0, -1.0), (1, 1.0), (2, -1.0)),
             'upright': ((0, -1.0), (1, -1.0), (2, 1.0)),
-            'flipped': ((0, 1.0), (1, -1.0), (2, -1.0))}
-_ROLL0 = {'inverted': 180.0, 'upright': 0.0, 'flipped': 180.0}
-_RP_SIGN = {'inverted': -1.0, 'upright': -1.0, 'flipped': 1.0}     # body roll / pitch = sign * raw (offsets removed)
+            'flipped': ((0, 1.0), (1, -1.0), (2, -1.0)),
+            'body': ((0, 1.0), (1, 1.0), (2, 1.0))}         # io9: reader already in the body frame (H30)
+_ROLL0 = {'inverted': 180.0, 'upright': 0.0, 'flipped': 180.0, 'body': 0.0}
+_RP_SIGN = {'inverted': -1.0, 'upright': -1.0, 'flipped': 1.0, 'body': 1.0}     # body roll / pitch = sign * raw (offsets removed)
 imu_mount = None
 
 D2R = m.pi / 180.0
@@ -408,6 +412,14 @@ def imu_set_mount(imu, timeout=2.0):
     """Pick the mounting from the raw roll (IMU_MOUNT = 'auto') and print it. Returns the mount name."""
     global imu_mount
     mode = IMU_MOUNT
+    if getattr(imu, 'mount', None) == 'body':      # io9: H30 reader, values already in the body frame
+        dl = t.monotonic() + timeout
+        while imu.cnt[0x35] == 0 and t.monotonic() < dl:
+            t.sleep(0.02)
+        _, _, ang, _ = imu.snapshot()
+        print(f'imu mount: body (reader {type(imu).__name__}), roll {ang[0]:.1f} pitch {ang[1]:.1f}')
+        imu_mount = 'body'
+        return 'body'
     if mode == 'auto':
         dl = t.monotonic() + timeout
         while imu.cnt[0x35] == 0 and t.monotonic() < dl:

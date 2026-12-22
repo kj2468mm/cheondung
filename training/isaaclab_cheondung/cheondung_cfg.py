@@ -14,10 +14,11 @@ from isaaclab.assets.articulation import ArticulationCfg
 
 from .actuators import CheondungMotorCfg
 
-# Path to cheondung.urdf (override with the CHEONDUNG_URDF environment variable).
+# Robot URDF (override with the CHEONDUNG_URDF environment variable). Since 2026-12-20: link masses from weighing the
+# real legs (1.575 kg each, base 4.80 kg, total 11.1 kg as before); cheondung.urdf has the older estimate (legs 1.29 kg).
 CHEONDUNG_URDF = os.environ.get(
     "CHEONDUNG_URDF",
-    os.path.join(os.path.expanduser("~"), "cheondung", "description", "urdf", "cheondung.urdf"),
+    os.path.join(os.path.expanduser("~"), "cheondung", "description", "urdf", "cheondung_mass1220.urdf"),
 )
 
 LEGS = ("FL", "FR", "RL", "RR")

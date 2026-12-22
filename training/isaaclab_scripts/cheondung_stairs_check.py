@@ -9,6 +9,10 @@ per level and direction:
   * ratio     achieved / commanded travel (the terrain curriculum promotes at > 0.8, demotes at < 0.5)
   * stumble   sideways foot hits per robot per second (toe against a riser)
   * leg hit   share of time with hip/thigh/shank contact
+A second table per terrain ("body contact split", rows start with "B") separates what "fell" mixes: tip% = tipped
+over (gravity z > -0.5), touch% = body touched something while upright, long% = unbroken body contact > 1 s while
+upright, fail% = tipped or long (the StairsT3 training rule on the climbing tiles), touch s = mean body contact
+time of the robots that did not tip over.
 This separates "cannot climb" (low climb, high fell/stumble/leg hit) from "climbs, but slower than
 commanded" (good climb, ratio between 0.5 and 0.8 -> the curriculum never promotes).
 
@@ -26,6 +30,17 @@ Usage (from the IsaacLab folder, after training has stopped):
     uv run --extra isaacsim python scripts/cheondung_stairs_check.py --task Isaac-Velocity-Rough-Cheondung
         --num_envs 600 --viz none --checkpoint latest physics=isaacsim_physx
         [--terrain stairs_up] [--speed 0.4] [--side_speed 0.3] [--duration 8] [--push 0.0] [--tag name]
+        [--encoder <encoder_N.pt>] [--enc_delay 3,7] [--dump fwd|back|side]
+--dump D: every step of the robots walking in direction D is saved to scripts/terrain_dump_<tag>.npz (base position
+relative to the tile centre, gravity, velocities, joints in the policy order, targets, torques, foot contact sphere
+positions and forces, base / leg hits; level, fell, tile geometry) for the fall analysis.
+--encoder: the actor's fine height scan ("scan_actor") is replaced by the prediction of the Depth1 depth encoder
+(scripts/cheondung_depth_distill.py; D415 / D405 ray-cast cameras are added to the scene, image error model and
+latency as in its training). Adds a scan error table per terrain: RMSE [cm] of the scan the actor got (with
+latency) and of the fresh prediction, by point class (flat / lower = holes and drops / higher = steps and walls,
+relative to the median of the scan) and by position (rear x < -0.15 m, body, front x > 0.25 m).
+--encoder flat: no cameras; the scan is replaced by its own median (level ground at the true height) = a robot
+that cannot see holes or steps. Baseline for how much the actor gains from the scan.
 Use 600 robots per terrain type (30 per level and direction). The log goes to
 scripts/terrain_eval_<tag>_log.txt (tag defaults to the terrain list).
 """
@@ -77,6 +92,19 @@ DIRS = (("fwd", (SPEED, 0.0, 0.0)), ("back", (-SPEED, 0.0, 0.0)), ("side", (0.0,
 PUSH = float(_pop_arg("--push", "0.0"))  # fixed disturbance scale (0 = off)
 PUSH_EVERY = (2.0, 4.0)  # [s] interval of force pulses and of velocity kicks when --push > 0
 TAG = _pop_arg("--tag", "_".join(TERRAINS))
+ENCODER = _pop_arg("--encoder", "")  # Depth1 encoder checkpoint: walk on the predicted scan
+ENC_DELAY = tuple(int(x) for x in _pop_arg("--enc_delay", "3,7").split(","))  # latency range [policy steps]
+DUMP = _pop_arg("--dump", "")  # direction name (fwd / back / side): save every step of those robots (fall analysis)
+SCAN_GROUP = "scan_actor"
+JOINTS = [f"{g}_{j}_joint" for g in ("FL", "FR", "RL", "RR") for j in ("roll", "hip", "knee")]
+FOOT_SPHERE = (0.0265, 0.0, -0.0974)  # contact sphere centre in the foot link frame [m] (as in cheondung_sim_log.py)
+
+
+def _quat_apply(q, v):
+    """Rotate v by unit quaternion q (x, y, z, w), both [..., 4] / [..., 3]."""
+    xyz, w = q[..., :3], q[..., 3:]
+    t = 2.0 * torch.cross(xyz, v, dim=-1)
+    return v + w * t + torch.cross(xyz, t, dim=-1)
 LOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"terrain_eval_{TAG}_log.txt")
 
 
@@ -101,6 +129,9 @@ def _size_label(sub_cfg, level: int) -> str:
         ("grid_height_range", "cm", 100.0),
         ("slope_range", "deg", None),
         ("amplitude_range", "cm", 100.0),
+        ("pit_depth_range", "cm", 100.0),
+        ("box_height_range", "cm", 100.0),
+        ("hole_size_range", "cm", 100.0),
     ):
         r = getattr(sub_cfg, attr, None)
         if r is not None:
@@ -156,6 +187,14 @@ def main():
     if hasattr(cmd, "rel_turn_envs"):
         cmd.rel_turn_envs = 0.0
 
+    if ENCODER and ENCODER != "flat":
+        from isaaclab_tasks.core.velocity.config.cheondung.teacher_student_env_cfg import _depth_cam_cfg
+
+        for cam in ("d415", "d405"):
+            c = _depth_cam_cfg(cam)
+            c.update_period = 0.0
+            setattr(env_cfg.scene, "depth_" + cam, c)
+
     with launch_simulation(env_cfg, args_cli), contextlib.ExitStack() as cleanup:
         agent_cfg = cli_args.update_rsl_rl_cfg(agent_cfg, args_cli)
         agent_cfg = handle_deprecated_rsl_rl_cfg(agent_cfg, installed_version)
@@ -176,6 +215,11 @@ def main():
         policy = runner.get_inference_policy(device=env.unwrapped.device)
 
         u = env.unwrapped
+        _rb = u.scene["robot"]
+        _m = _rb.data.body_mass.torch
+        _b = list(_rb.body_names).index("base")
+        print(f"[mass] urdf {os.path.basename(u.cfg.scene.robot.spawn.asset_path)}: legs {float((_m.sum(1) - _m[:, _b]).mean()):.3f} kg, "
+              f"base {float(_m[:, _b].mean()):.3f} kg (min {float(_m[:, _b].min()):.3f}, max {float(_m[:, _b].max()):.3f}; randomized per env)")
         dev, n = u.device, u.num_envs
         ids = torch.arange(n, device=dev)
         n_t = len(TERRAINS)
@@ -226,21 +270,77 @@ def main():
         g_dist = torch.zeros(n, device=dev)
         settle = int(1.0 / u.step_dt)
 
+        # feet in holes (hole tiles only): foot centre more than 3 cm below the tile's ground level
+        in_hole_prev = torch.zeros(n, 4, dtype=torch.bool, device=dev)
+        hole_steps = torch.zeros(n, device=dev)
+        hole_time = torch.zeros(n, device=dev)
+        ground_z = terrain.env_origins[:, 2].clone()
         z0 = robot.data.root_pos_w.torch[:, 2].clone()
         z_max, z_min = z0.clone(), z0.clone()
         fell = torch.zeros(n, dtype=torch.bool, device=dev)
+        # body contact split (StairsT3: a body touch while climbing is allowed, only a tip-over or a long touch fails)
+        tipped = torch.zeros(n, dtype=torch.bool, device=dev)
+        touch_steps = torch.zeros(n, device=dev)  # steps with body contact before a tip-over
+        touch_run = torch.zeros(n, device=dev)  # current unbroken run of body contact [steps]
+        touch_run_max = torch.zeros(n, device=dev)
         cmd_dist = torch.zeros(n, device=dev)
         act_dist = torch.zeros(n, device=dev)
         stumbles = torch.zeros(n, device=dev)
         leg_hit_steps = torch.zeros(n, device=dev)
         dt = u.step_dt
         steps = int(DURATION / dt)
+        dump = None
+        if DUMP:
+            d_sel = torch.nonzero(dir_id == [d[0] for d in DIRS].index(DUMP)).squeeze(1)
+            d_jids, _ = robot.find_joints(JOINTS, preserve_order=True)
+            d_q0 = robot.data.default_joint_pos.torch[d_sel][:, d_jids].clone()
+            d_off = torch.tensor(FOOT_SPHERE, device=dev).expand(len(d_sel), 4, 3)
+            dump = {k: [] for k in ("pos", "g", "v", "w", "q", "qd", "tgt", "tau", "foot", "force", "base_hit", "leg_hit")}
+        predictor = None
+        if ENCODER:
+            from cheondung_depth_distill import ScanPredictor, true_scan
+
+            if ENCODER == "flat":
+
+                class _Flat:
+                    iteration, is_capture, scanner = -1, False, u.scene.sensors["fine_scanner"]
+
+                    def __call__(self):
+                        t = true_scan(self.scanner)
+                        return t.median(dim=-1, keepdim=True).values.expand_as(t).clone()
+
+                predictor = _Flat()
+            else:
+                predictor = ScanPredictor(u, ENCODER, ENC_DELAY)
+            scanner = predictor.scanner
+            pc = scanner.cfg.pattern_cfg
+            ray_x = pc.func(pc, dev)[0][:, 0] + scanner.cfg.offset.pos[0]
+            band = (ray_x > -0.15).long() + (ray_x > 0.25).long()  # 0 rear, 1 body, 2 front
+            e_sq = torch.zeros(2, n, 9, device=dev)  # [used / fresh], env, class x 3 + band
+            e_n = torch.zeros(2, n, 9, device=dev)
+            e_sign = torch.zeros(2, n, 9, device=dev)
+            log(f"encoder {ENCODER} (iteration {predictor.iteration}), latency {ENC_DELAY} steps")
+
+            def add_err(k: int, pred: torch.Tensor, true: torch.Tensor):
+                dev_med = true - true.median(dim=-1, keepdim=True).values
+                cls = (dev_med > 0.04).long() + 2 * (dev_med < -0.04).long()  # 0 flat, 1 lower, 2 higher ground
+                idx = cls * 3 + band[None, :]
+                err = pred - true
+                e_sq[k].scatter_add_(1, idx, err.square())
+                e_sign[k].scatter_add_(1, idx, err)
+                e_n[k].scatter_add_(1, idx, torch.ones_like(err))
         log(f"checkpoint tag {TAG}: terrains {TERRAINS}, {n} robots, {DURATION:.0f} s, commands "
             + ", ".join(f"{k} {v}" for k, v in DIRS)
             + (f", disturbances scale {PUSH:.2f} every {PUSH_EVERY[0]:.0f}-{PUSH_EVERY[1]:.0f} s" if PUSH > 0.0 else ", no disturbances"))
         with torch.inference_mode():
             for i_step in range(steps):
                 term.vel_command_b[:] = cmds
+                if predictor is not None:
+                    used = predictor()
+                    add_err(0, used, true_scan(scanner))
+                    if predictor.is_capture:
+                        add_err(1, predictor.fresh, predictor.fresh_true)
+                    obs[SCAN_GROUP] = used
                 obs, _, dones, _ = env.step(policy(obs))
                 policy.reset(dones)
                 z = robot.data.root_pos_w.torch[:, 2]
@@ -248,7 +348,12 @@ def main():
                 z_min = torch.minimum(z_min, z)
                 f = contact.data.net_forces_w.torch
                 base_hit = torch.linalg.norm(f[:, base_ids], dim=-1).max(dim=1).values > 1.0
-                fell |= (robot.data.projected_gravity_b.torch[:, 2] > -0.5) | base_hit
+                tipped |= robot.data.projected_gravity_b.torch[:, 2] > -0.5
+                fell |= tipped | base_hit
+                up_touch = base_hit & ~tipped
+                touch_steps += up_touch.float()
+                touch_run = torch.where(up_touch, touch_run + 1.0, torch.zeros_like(touch_run))
+                touch_run_max = torch.maximum(touch_run_max, touch_run)
                 # travel along the command (same rule as the terrain curriculum)
                 c = cmds[:, :2]
                 speed = torch.linalg.norm(c, dim=1)
@@ -280,15 +385,52 @@ def main():
                     g_touch += td.float().sum(dim=1) * ok
                     g_steps += ok
                     g_dist += torch.minimum(along.clamp(min=0.0), speed) * dt * ok
+                if dump is not None:
+                    rd = robot.data
+                    fq = rd.body_quat_w.torch[d_sel][:, foot_b_ids]
+                    fp = rd.body_pos_w.torch[d_sel][:, foot_b_ids] + _quat_apply(fq, d_off)
+                    a_last = u.action_manager.action[d_sel]
+                    dump["pos"].append((rd.root_pos_w.torch[d_sel] - terrain.env_origins[d_sel]).cpu().numpy())
+                    dump["g"].append(rd.projected_gravity_b.torch[d_sel].cpu().numpy())
+                    dump["v"].append(rd.root_lin_vel_b.torch[d_sel].cpu().numpy())
+                    dump["w"].append(rd.root_ang_vel_b.torch[d_sel].cpu().numpy())
+                    dump["q"].append((rd.joint_pos.torch[d_sel][:, d_jids] - d_q0).cpu().numpy())
+                    dump["qd"].append(rd.joint_vel.torch[d_sel][:, d_jids].cpu().numpy())
+                    dump["tgt"].append((0.25 * torch.clamp(a_last, -5.0, 5.0)).cpu().numpy())
+                    dump["tau"].append(tau[d_sel][:, d_jids].cpu().numpy() if tau.shape == qd.shape else np.zeros((len(d_sel), 12)))
+                    dump["foot"].append((fp - terrain.env_origins[d_sel][:, None]).cpu().numpy())
+                    dump["force"].append(f[d_sel][:, foot_c_ids].cpu().numpy())
+                    dump["base_hit"].append(base_hit[d_sel].cpu().numpy())
+                    dump["leg_hit"].append((torch.linalg.norm(f[d_sel][:, leg_ids], dim=-1).max(dim=1).values > 1.0).cpu().numpy())
+                in_hole = robot.data.body_pos_w.torch[:, foot_b_ids, 2] < (ground_z[:, None] - 0.03)
+                hole_steps += (in_hole & ~in_hole_prev).float().sum(dim=1) * ok
+                hole_time += in_hole.any(dim=1).float() * ok
+                in_hole_prev = in_hole
                 g_air = torch.where(fc, torch.zeros_like(g_air), g_air + dt)
                 g_prev = fc
 
         ratio = act_dist / cmd_dist.clamp(min=1.0e-6)
+        if dump is not None:
+            out = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"terrain_dump_{TAG}.npz")
+            sub = {}
+            for name in TERRAINS:
+                c = gen.sub_terrains[name]
+                sub[name] = [float(x) for x in (getattr(c, "step_height_range", None) or (0.0, 0.0))] + [
+                    float(getattr(c, "step_width", 0.0)), float(getattr(c, "platform_width", 0.0))]
+            np.savez_compressed(
+                out, dt=dt, direction=DUMP, terrains=np.array(TERRAINS), level=level[d_sel].cpu().numpy(),
+                ter_id=ter_id[d_sel].cpu().numpy(), fell=fell[d_sel].cpu().numpy(), ratio=ratio[d_sel].cpu().numpy(),
+                tipped=tipped[d_sel].cpu().numpy(), touch_s=(touch_steps[d_sel] * dt).cpu().numpy(),
+                touch_run_s=(touch_run_max[d_sel] * dt).cpu().numpy(),
+                cmd=cmds[d_sel].cpu().numpy(), geom=np.array([sub[nm] for nm in TERRAINS]),
+                **{k: np.stack(v).astype(np.float32) for k, v in dump.items()})
+            log(f"dump of the {DUMP} robots ({len(d_sel)} robots, {steps} steps) written to {out}")
         for ti, name in enumerate(TERRAINS):
             sub_cfg = gen.sub_terrains[name]
             up = "down" not in name
             climb = (z_max - z0) if up else (z0 - z_min)
             r = getattr(sub_cfg, "step_height_range", None) or getattr(sub_cfg, "grid_height_range", None)
+            r = r or getattr(sub_cfg, "pit_depth_range", None) or getattr(sub_cfg, "box_height_range", None)
             log("")
             log(f"===== {name} =====")
             log(f"{'level':>5} {'size':>13} {'dir':>4} {'n':>3} {'fell%':>6} {'climb cm':>8} {'steps':>5} "
@@ -309,6 +451,29 @@ def main():
                         f"{(rt > 0.8).float().mean().item() * 100:4.0f} {(rt < 0.5).float().mean().item() * 100:5.0f} "
                         f"{stumbles[sel].mean().item() / DURATION:9.2f} {leg_hit_steps[sel].mean().item() / steps * 100:8.1f}"
                     )
+            # body contact split: tipped = gravity z > -0.5 at any time; touch = body contact before any tip-over;
+            # long = unbroken body contact > 1 s (not tipped); fail = tipped or long (StairsT3 rule on the climbing tiles)
+            long_touch = (touch_run_max * dt > 1.0) & ~tipped
+            touched = (touch_steps > 0) & ~tipped
+            log(f"----- {name}: body contact split -----")
+            log(f"B {'level':>5} {'size':>13} {'dir':>4} {'n':>3} {'tip%':>5} {'touch%':>6} {'long%':>5} {'fail%':>5} {'touch s':>7}")
+            for lv in range(NUM_LEVELS):
+                for di, (dname, _) in enumerate(DIRS):
+                    sel = (ter_id == ti) & (level == lv) & (dir_id == di)
+                    if int(sel.sum()) == 0:
+                        continue
+                    up_sel = sel & ~tipped
+                    t_s = (touch_steps[up_sel].mean().item() * dt) if int(up_sel.sum()) else float("nan")
+                    log(f"B {lv:5d} {_size_label(sub_cfg, lv):>13} {dname:>4} {int(sel.sum()):3d} "
+                        f"{tipped[sel].float().mean().item() * 100:5.0f} {touched[sel].float().mean().item() * 100:6.0f} "
+                        f"{long_touch[sel].float().mean().item() * 100:5.0f} "
+                        f"{(tipped | long_touch)[sel].float().mean().item() * 100:5.0f} {t_s:7.2f}")
+            for di, (dname, _) in enumerate(DIRS):
+                sel = (ter_id == ti) & (dir_id == di)
+                log(f"[{name} {dname:4s}] body split: tipped {tipped[sel].float().mean().item() * 100:.0f} %, "
+                    f"touched (upright) {touched[sel].float().mean().item() * 100:.0f} %, "
+                    f"long touch {long_touch[sel].float().mean().item() * 100:.0f} %, "
+                    f"fail {(tipped | long_touch)[sel].float().mean().item() * 100:.0f} %")
             for di, (dname, _) in enumerate(DIRS):
                 sel = (ter_id == ti) & (dir_id == di)
                 log(f"[{name} {dname:4s}] all levels: fell {fell[sel].float().mean().item() * 100:.0f} %, "
@@ -328,6 +493,33 @@ def main():
                 stride = (g_dist[sel] / gt) / cad.clamp(min=1.0e-3)
                 log(f"[{name} {dname:4s}] gait: air {air.item():.3f} s, cadence {cad.mean().item():.2f} Hz, "
                     f"stride {stride.mean().item():.3f} m")
+            if "hole" in name:
+                log(f"[{name}] feet in holes (foot centre 3 cm below ground), per level: steps into a hole per metre "
+                    "walked / share of time with a foot in a hole")
+                for di, (dname, _) in enumerate(DIRS):
+                    cells = []
+                    for lv in range(NUM_LEVELS):
+                        sel = (ter_id == ti) & (level == lv) & (dir_id == di)
+                        dist = act_dist[sel].sum().clamp(min=1.0e-6)
+                        cells.append(f"{hole_steps[sel].sum().item() / dist.item():.2f}/"
+                                     f"{(hole_time[sel].sum() / q_steps[sel].sum().clamp(min=1.0)).item() * 100:.0f}%")
+                    sel = (ter_id == ti) & (dir_id == di)
+                    log(f"[{name} {dname:4s}] in holes: " + " ".join(cells) + f" | all {hole_steps[sel].sum().item() / act_dist[sel].sum().clamp(min=1.0e-6).item():.2f} per m")
+            if predictor is not None:
+                sel = ter_id == ti
+                log(f"[{name}] scan error RMSE cm (signed mean cm; + = predicted ground lower than true), share of points")
+                log(f"{'':>8} {'class':>7} {'all':>20} {'rear':>20} {'body':>20} {'front':>20}")
+                for k, kname in enumerate(("used", "fresh")):
+                    sq, sg, cnt = e_sq[k][sel].sum(0), e_sign[k][sel].sum(0), e_n[k][sel].sum(0)
+                    tot = cnt.sum().clamp(min=1.0)
+                    for ci, cname in enumerate(("flat", "lower", "higher")):
+                        cells = []
+                        for cols in ((0, 1, 2), (0,), (1,), (2,)):
+                            ii = [ci * 3 + b for b in cols]
+                            c_ = cnt[ii].sum().clamp(min=1.0)
+                            cells.append(f"{(sq[ii].sum() / c_).sqrt().item() * 100:5.1f} ({sg[ii].sum().item() / c_.item() * 100:+5.1f}) "
+                                         f"{cnt[ii].sum().item() / tot.item() * 100:4.1f}%")
+                        log(f"{kname:>8} {cname:>7} " + " ".join(f"{c:>20}" for c in cells))
         log(f"\nlog written to {LOG_PATH}")
 
 

@@ -19,7 +19,7 @@ All timing uses the monotonic clock (the wall clock jumps when the time server a
 Not in here yet: mask of the robot's own legs, D415-over-D405 rule in the overlap (needs the camera poses).
 
 Link to the Pi (wired, static addresses on eth0 next to DHCP: Pi 10.0.0.1, Jetson 10.0.0.2; works without a router):
-    Jetson -> Pi, UDP 10.0.0.1:5606, every cycle (10 Hz), little endian, 149 bytes:
+    Jetson -> Pi, UDP 10.0.0.1:5606, every cycle (20 Hz since 2026-12-11), little endian, 149 bytes:
         magic "CDL1", uint32 sequence, double capture time (Jetson clock, s), uint8 flags (bit0 D415 fresh,
         bit1 D405 fresh), uint32 previous loop time in microseconds, 32 float32 latent.
     Pi -> Jetson, UDP 10.0.0.2:5607, optional acknowledgement, 21 bytes:
@@ -40,7 +40,7 @@ import numpy as np
 import pyrealsense2 as rs
 import tensorrt as trt
 
-RATE_HZ = 10.0
+RATE_HZ = 20.0
 W, H, FPS = 640, 480, 30
 DECIMATE = 8
 OUT_H, OUT_W = 46, 80
@@ -113,6 +113,7 @@ class Camera:
         self.near, self.far = RANGE[self.name]
         self.img = np.ones((OUT_H, OUT_W), dtype=np.float32)                   # all FAR until the first frame
         self.t_frame, self.n_frames, self.valid = 0.0, 0, 0.0
+        self.t_sensor, self.domain = 0.0, ""                                   # frame timestamp (s) and its clock
         print("%s serial %s scale %.4f m/unit range %.2f-%.2f m" % (self.name, serial, self.scale, self.near, self.far))
 
     def update(self):
@@ -136,6 +137,8 @@ class Camera:
         d[bad] = self.far
         self.img = d / self.far
         self.t_frame = time.monotonic()
+        self.t_sensor = newest.get_timestamp() / 1e3
+        self.domain = str(newest.get_frame_timestamp_domain()).split(".")[-1]
         return True
 
 
@@ -146,6 +149,8 @@ def main():
     ap.add_argument("--send", default="%s:%d" % (PI_ADDR, PI_PORT), help="host:port of the Pi, or 'none'")
     ap.add_argument("--dump", default="", help="folder for preprocessed images (one pair per report)")
     ap.add_argument("--report", type=float, default=5.0)
+    ap.add_argument("--rate", type=float, default=RATE_HZ, help="cycles per second (default 20)")
+    ap.add_argument("--repeat", type=int, default=1, help="run the encoder this many times per cycle (load test)")
     ap.add_argument("--exit-on-loss", action="store_true", help="exit when a camera is missing / silent (service)")
     a = ap.parse_args()
 
@@ -174,10 +179,10 @@ def main():
         os.makedirs(a.dump, exist_ok=True)
 
     h = np.zeros_like(eng.host["h"])
-    period = 1.0 / RATE_HZ
+    period = 1.0 / a.rate
     seq, t_start = 0, time.monotonic()
     t_next, t_rep = t_start, t_start
-    acc = dict(n=0, pre=0.0, inf=0.0, loop=0.0, worst=0.0, late=0, age=0.0, stale=0, acks=0, rtt=0.0, err=0)
+    acc = dict(n=0, pre=0.0, inf=0.0, loop=0.0, worst=0.0, late=0, age=0.0, stale=0, acks=0, rtt=0.0, err=0, sens=[])
     last_loop_us = 0
     try:
         while a.seconds <= 0 or time.monotonic() - t_start < a.seconds:
@@ -209,6 +214,8 @@ def main():
             eng.host["h"][:] = h
             eng.run()
             h = eng.host["h_out"].copy()
+            for _ in range(a.repeat - 1):                  # load test only: same inputs again, result unused
+                eng.run()
             latent = eng.host["latent"].reshape(-1)
             t2 = time.monotonic()
             if sock is not None:
@@ -243,6 +250,8 @@ def main():
             acc["loop"] += t3 - t0
             acc["worst"] = max(acc["worst"], t3 - t0)
             acc["age"] += t3 - t_cap
+            wall = time.time()                             # age of the frames by their own timestamps (at send time)
+            acc["sens"].append([wall - cams[n].t_sensor if n in cams else 0.0 for n in ("d415", "d405")])
 
             if t3 - t_rep >= a.report:
                 n = max(acc["n"], 1)
@@ -261,12 +270,16 @@ def main():
                          100 * cams["d405"].valid if "d405" in cams else -1,
                          "/".join("%.0f" % (c.n_frames / (t3 - t_rep)) for c in cams.values()),
                          np.round(latent[:3], 3), link), flush=True)
+                sa = np.array(acc["sens"]) * 1e3
+                print("         frame age by sensor timestamp ms (d415 / d405; clock %s): mean %s  p99 %s  max %s"
+                      % ("/".join(c.domain for c in cams.values()), np.round(sa.mean(0), 1),
+                         np.round(np.percentile(sa, 99, axis=0), 1), np.round(sa.max(0), 1)), flush=True)
                 if a.dump:
                     np.savez(os.path.join(a.dump, "pre_%06d.npz" % seq),
                              **{k: c.img for k, c in cams.items()})
                 for c in cams.values():
                     c.n_frames = 0
-                acc = dict(n=0, pre=0.0, inf=0.0, loop=0.0, worst=0.0, late=0, age=0.0, stale=0, acks=0, rtt=0.0, err=0)
+                acc = dict(n=0, pre=0.0, inf=0.0, loop=0.0, worst=0.0, late=0, age=0.0, stale=0, acks=0, rtt=0.0, err=0, sens=[])
                 t_rep = t3
     except KeyboardInterrupt:
         pass

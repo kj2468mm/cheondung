@@ -225,3 +225,103 @@ def reward_weight_ramp(
             env.reward_manager.set_term_cfg(k, cfg)
         st["a"] = a
     return a
+
+
+def landing_weight_boost(
+    env: ManagerBasedRLEnv,
+    env_ids,
+    terms: tuple[str, ...],
+    track_term: str,
+    max_scale: float = 3.0,
+    calib_start_iter: float = 300.0,
+    calib_iters: float = 150.0,
+    window_iters: float = 10.0,
+    scale_step: float = 0.04,
+    hold_ratio: float = 0.97,
+    steps_per_iter: int = 24,
+):
+    """Scale the weights of the landing reward terms up while the velocity tracking holds (S2R11v).
+
+    The landing terms are small next to the tracking terms, so the gait drifts between solutions of about equal
+    return. Following the two-phase schedule of "Learning Quiet Walking for a Small Home Robot" (Watanabe et al.,
+    2025), the landing weights are raised only after the policy tracks its commands, and here only as long as it
+    keeps doing so:
+
+    * iterations ``calib_start_iter`` .. ``calib_start_iter + calib_iters``: the mean of ``track_term`` (reward per
+      second over finished episodes) is recorded as the baseline.
+    * afterwards, every ``window_iters`` iterations: if the mean of the window is at least ``hold_ratio`` x the
+      baseline, the scale grows by ``scale_step`` (up to ``max_scale``), otherwise it shrinks by ``scale_step``
+      (not below 1).
+
+    All ``terms`` get weight = configured weight x scale. Returns the scale.
+    """
+    st = env.__dict__.setdefault("_cheondung_landing_boost", {})
+    if "w0" not in st:
+        st.update(w0={k: float(env.reward_manager.get_term_cfg(k).weight) for k in terms},
+                  scale=1.0, sum=0.0, count=0, base_sum=0.0, base_count=0, baseline=None, window_end=None)
+    it = env.common_step_counter / steps_per_iter
+    if it < calib_start_iter:
+        return st["scale"]
+    seconds = env.episode_length_buf[env_ids].float() * env.step_dt
+    valid = seconds > 1.0
+    if bool(valid.any()):
+        rate = env.reward_manager._episode_sums[track_term][env_ids][valid] / seconds[valid]
+        st["sum"] += float(rate.sum()); st["count"] += int(valid.sum())
+    if st["window_end"] is None:
+        st["window_end"] = it + window_iters
+    if it < st["window_end"] or st["count"] == 0:
+        return st["scale"]
+    mean = st["sum"] / st["count"]
+    st["sum"], st["count"], st["window_end"] = 0.0, 0, it + window_iters
+    if it < calib_start_iter + calib_iters + window_iters:
+        st["base_sum"] += mean; st["base_count"] += 1
+        st["baseline"] = st["base_sum"] / st["base_count"]
+        return st["scale"]
+    step = scale_step if mean >= hold_ratio * st["baseline"] else -scale_step
+    scale = min(max(st["scale"] + step, 1.0), max_scale)
+    if scale != st["scale"]:
+        st["scale"] = scale
+        for k, w0 in st["w0"].items():
+            cfg = env.reward_manager.get_term_cfg(k)
+            cfg.weight = w0 * scale
+            env.reward_manager.set_term_cfg(k, cfg)
+    return st["scale"]
+
+
+def gait_metrics(env: ManagerBasedRLEnv, env_ids, feet: tuple[str, ...], window_iters: float = 10.0,
+                 steps_per_iter: int = 24):
+    """Log the landing statistics collected by the reward terms (see rewards._gait_stats_add); changes nothing.
+
+    Every ``window_iters`` iterations the per-foot means of the window are published as
+    Curriculum/gait_metrics/<key>_<foot>: ``down`` = downward foot speed one policy step before touchdown [m/s],
+    ``fwd`` = forward foot speed over the ground at that step [m/s] (negative = pulled back), ``angle`` = approach
+    angle atan2(down, fwd) of the two means [deg] (90 = straight down, above 90 = moving backward), ``apex`` = swing
+    apex above the lift-off height [mm]. Training env, forward commands 0.40-0.75 m/s, all terrains: a trend
+    indicator, not the same numbers as the sim log evaluation on the matched env.
+    """
+    st = env.__dict__.setdefault("_cheondung_gait_metrics", {"out": {}, "window_end": None})
+    it = env.common_step_counter / steps_per_iter
+    if st["window_end"] is None:
+        st["window_end"] = it + window_iters
+    stats = env.__dict__.get("_cheondung_gait_stats")
+    if it < st["window_end"] or not stats:
+        return st["out"]
+    st["window_end"] = it + window_iters
+    mean = {}
+    for key, (total, count) in stats.items():
+        mean[key] = (total / count.clamp(min=1.0)).tolist()
+        total.zero_()
+        count.zero_()
+    out = {}
+    for i, foot in enumerate(feet):
+        name = foot.split("_")[0]
+        if "down" in mean and "fwd" in mean:
+            out[f"down_{name}"] = mean["down"][i]
+            out[f"fwd_{name}"] = mean["fwd"][i]
+            out[f"angle_{name}"] = float(torch.rad2deg(torch.atan2(torch.tensor(mean["down"][i]), torch.tensor(mean["fwd"][i]))))
+        if "apex" in mean:
+            out[f"apex_{name}"] = mean["apex"][i] * 1000.0
+        if "impact" in mean:
+            out[f"impact_{name}"] = mean["impact"][i]
+    st["out"] = out
+    return out

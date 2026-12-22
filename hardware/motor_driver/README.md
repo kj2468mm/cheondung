@@ -114,6 +114,21 @@ These are fitted effective values of the whole loop, not driver settings.
 5. Reinstall the firmware: `odrivetool dfu firmware/CustomFirmware.hex`
 6. For a board that does not boot, enter DFU mode and run `dfu-util -a 0 -s 0x08000000:leave -D firmware/CustomFirmware.bin`
 
+## Protecting the firmware
+
+In December 2026 one driver stopped answering: a part of its firmware flash (the interrupt vector table) had been zeroed. The likely cause is a flash write during a power cut; this is not proven. Writing the firmware and the settings again repaired it.
+
+Since then two things are set in the option bytes of the STM32F405 on the four hip-roll drivers:
+
+- **Brown-out reset at 2.7 V** (off from the factory): the chip stops in time when the supply drops.
+- **Write protection of sectors 0–5**, which hold the firmware. The settings are in sectors 10–11 and stay writable.
+
+`robot/drive_tools/xdrive_protect.sh` does both, with a backup before and a check after. Know this before you use it:
+
+- Writing option bytes restarts the driver. With battery voltage connected, the start-up calibration **turns the motor**.
+- Never change the second option byte (`AA`, no read protection). The value `CC` locks the chip for good.
+- A protected sector accepts a write without an error but does not change. After writing firmware, read it back and compare. To install new firmware, remove the protection first.
+
 ## Licence
 
 The firmware binary is a third-party build based on ODrive 0.5.1 (MIT licence, ODrive Robotics) and is not covered by the licences of this repository.

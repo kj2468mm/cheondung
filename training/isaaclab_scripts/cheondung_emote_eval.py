@@ -12,8 +12,12 @@ Reported per emote (robot means while the emote runs):
 
 Usage (from the IsaacLab folder, while no training is running):
     uv run --extra isaacsim python scripts/cheondung_emote_eval.py --task Isaac-Velocity-Emote-StudentRL-Cheondung
-        --num_envs 64 --viz none --checkpoint <model.pt> physics=isaacsim_physx [--tag name]
-Output: console table and scripts/emote_eval_<tag>.npz.
+        --num_envs 64 --viz none --checkpoint <model.pt> physics=isaacsim_physx [--tag name] [--sit_hold S] [--only sit]
+--sit_hold S: the sit button is held S seconds (default 5; training 3.5-10 s). Long holds show what the joints do
+when the robot is left sitting (motor heat: the roll motors of the robot burnt in 2-3 min sits, 2026-12).
+--only name: evaluate one emote only.
+Output: console table and scripts/emote_eval_<tag>.npz (per emote also q, tgt = processed joint position action,
+tau = applied joint torque, q_ref = reference pose; policy joint order).
 """
 
 import warp as wp
@@ -60,7 +64,8 @@ if LIE:
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"emote_eval_{TAG}.npz")
 R2D = 180.0 / math.pi
 NAMES = ("wave", "bow", "sit")
-SIT_HOLD = 5.0  # [s] the sit button is held this long from the sit start
+SIT_HOLD = float(_pop_arg("--sit_hold", "5.0"))  # [s] the sit button is held this long from the sit start
+ONLY = _pop_arg("--only", "")
 PRE, POST = 0.5, 2.0  # standing before / after the emote [s]
 FEET = ["FL_foot", "FR_foot", "RL_foot", "RR_foot"]
 JN = [f"{leg} {j}" for leg in ("FL", "FR", "RL", "RR") for j in ("roll", "hip", "knee")]
@@ -111,13 +116,14 @@ def main():
         robot = u.scene["robot"]
         contact = u.scene.sensors["contact_forces"]
         fc_ids, _ = contact.find_bodies(FEET, preserve_order=True)
+        act_term = u.action_manager.get_term("joint_pos")
         from isaaclab_tasks.core.velocity.config.cheondung import emote_mdp as em  # noqa: PLC0415
 
         lengths = {"wave": float(em.WAVE_TL[-1][0]), "bow": float(em.BOW_TL[-1][0]),
                    "sit": SIT_HOLD + float(em.SIT_TIME) + 0.2}
         results, store = {}, {}
         for m, name in enumerate(NAMES):
-            if LIE and name != "sit":
+            if (LIE and name != "sit") or (ONLY and name != ONLY):
                 continue
             prob = torch.zeros(3, device=dev)
             prob[m] = 1.0
@@ -130,7 +136,8 @@ def main():
                 policy.reset(torch.ones(n, dtype=torch.bool, device=dev))
             term.cfg.idle_range = (1.0e9, 1.0e9)  # after the emote: stand until the next pass
             steps = int((PRE + lengths[name] + POST) / dt) + 2
-            rec = {k: [] for k in ("mode", "t", "phase", "sit", "hold", "dq", "ori", "h", "air_ref", "air", "gz", "z")}
+            rec = {k: [] for k in ("mode", "t", "phase", "sit", "hold", "dq", "ori", "h", "air_ref", "air", "gz", "z",
+                                     "q", "tgt", "tau", "q_ref")}
             fallen = torch.zeros(n, dtype=torch.bool, device=dev)
             for _ in range(steps):
                 with torch.inference_mode():
@@ -155,6 +162,10 @@ def main():
                 rec["air"].append(air.clone())
                 rec["gz"].append(gz.clone())
                 rec["z"].append(z.clone())
+                rec["q"].append(jp.clone())
+                rec["tgt"].append(act_term.processed_actions[:, : jp.shape[1]].clone())
+                rec["tau"].append(robot.data.applied_torque.torch[:, term._jids].clone())
+                rec["q_ref"].append(term.q_ref.clone())
             R = {k: torch.stack(v).cpu().numpy() for k, v in rec.items()}  # [T, N, ...]
             store[name] = R
             active = R["mode"] == m  # [T, N]

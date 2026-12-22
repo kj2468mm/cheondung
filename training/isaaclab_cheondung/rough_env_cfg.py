@@ -33,7 +33,7 @@ from .terrains import CHEONDUNG_TERRAINS_ADVANCED_CFG, CHEONDUNG_TERRAINS_BASIC_
 
 # same robot plus collision cylinders on the lower-leg shaft and rodBE (stair edges must not pass through)
 CHEONDUNG_TERRAIN_URDF = os.environ.get(
-    "CHEONDUNG_TERRAIN_URDF", os.path.join(os.path.dirname(CHEONDUNG_URDF), "cheondung_terrain.urdf")
+    "CHEONDUNG_TERRAIN_URDF", os.path.join(os.path.dirname(CHEONDUNG_URDF), "cheondung_terrain_mass1220.urdf")
 )
 HISTORY = 5  # policy observation history [policy steps] = 0.1 s
 PUSH_SCALE_MAX = 0.5  # BASIC: disturbance curriculum cap while terrain is learned (flat task went up to 1.0)

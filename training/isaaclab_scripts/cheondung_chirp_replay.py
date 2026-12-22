@@ -108,6 +108,8 @@ DELAY = int(_v) if _v is not None else None
 _v = [float(x) for x in str(_pop_arg("--armature_scale", "1")).split(",")]
 ARM = dict(zip(TYPES, _v * 3 if len(_v) == 1 else _v))
 ARM_SCALE = 1.0 if all(v == 1.0 for v in ARM.values()) else -1.0  # -1: some scale set
+RC = [float(x) for x in str(_pop_arg("--rotor_coupling", "0")).split(",")]  # scale[,filter] (see actuators.py)
+ENC = [float(x) for x in str(_pop_arg("--encoder_lag", "0,0")).split(",")]  # physics steps, tau [ms] (see actuators.py)
 SWEEP = _pop_arg("--sweep", None)
 _v = _pop_arg("--cmaes", None)
 CMA_GENS = int(_v) if _v is not None else None
@@ -304,6 +306,12 @@ def main():
                                           ".*_knee_joint": a_knee * ARM["knee"]}
                     else:
                         ch["armature"] = float(a0) * ARM["roll"]
+            if RC[0] > 0.0 and getattr(act, "couple_knee", False):
+                ch["rotor_coupling"] = RC[0]
+                ch["rotor_coupling_filter"] = RC[1] if len(RC) > 1 else 1.0
+            if ENC[0] > 0 or ENC[1] > 0:
+                ch["encoder_lag_range"] = (ENC[0], ENC[0])
+                ch["encoder_tau_range"] = (ENC[1] / 1000.0, ENC[1] / 1000.0)
             acts[name] = replace(act, **ch)
         else:
             acts[name] = act
@@ -325,6 +333,11 @@ def main():
         env = create_isaaclab_env(args_cli.task, env_cfg, args_cli, convert_marl_to_single_agent=False)
         cleanup.callback(lambda: close_env(env))
         u = env.unwrapped
+        _rb = u.scene["robot"]
+        _m = _rb.data.body_mass.torch
+        _b = list(_rb.body_names).index("base")
+        print(f"[mass] urdf {os.path.basename(u.cfg.scene.robot.spawn.asset_path)}: legs {float((_m.sum(1) - _m[:, _b]).mean()):.3f} kg, "
+              f"base {float(_m[:, _b].mean()):.3f} kg (min {float(_m[:, _b].min()):.3f}, max {float(_m[:, _b].max()):.3f}; randomized per env)")
         if abs(u.step_dt - tick) > 1e-6:
             print(f"[ERROR] env step {u.step_dt} s != log tick {tick} s")
             return
@@ -359,13 +372,22 @@ def main():
         q0 = rob.data.default_joint_pos.torch[:, jids].clone()
         tg = torch.tensor(tgt, device=dev, dtype=torch.float32)
         q_sim = []
+        q_enc = []  # the modelled encoder (motor-side) reading, as the policy observation term sees it
+        names = list(rob.joint_names)
+        enc_ids = {k: torch.tensor([names.index(nm) for nm in act._joint_names], dtype=torch.long, device=dev)
+                   for k, act in rob.actuators.items() if hasattr(act, "observed_joint_pos")}
         print(f"[INFO] {n} envs, nominal {NOMINAL}, replaying {len(t_log) * tick:.0f} s")
         with torch.inference_mode():
             for i in range(len(t_log)):
                 q_sim.append((rob.data.joint_pos.torch[:, jids] - q0).clone())
+                qe = rob.data.joint_pos.torch.clone()
+                for k, ids in enc_ids.items():
+                    qe[:, ids] = rob.actuators[k].observed_joint_pos(qe[:, ids])
+                q_enc.append((qe[:, jids] - q0).clone())
                 a = (tg[i] / ACTION_SCALE).expand(n, 12).contiguous()
                 u.step(a)
         q_sim = torch.stack(q_sim).cpu().numpy()  # [T, N, 12]
+        np.savez_compressed(out_path.replace(".npz", "_enc.npz"), q_enc=torch.stack(q_enc).cpu().numpy().astype(np.float32))
         # report inside the app context: closing the app ends the Python process
         _report(t_log, seg, plan, q_real, tgt, q_sim, out_path)
 

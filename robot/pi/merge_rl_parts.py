@@ -1,8 +1,9 @@
-"""Join rl_log_<time>_partNNN.npz files (left on the Pi after a power cut) into one rl_log_<time>.npz.
+"""Join <base>_partNNNN.npz files (left on the Pi after a power cut; walking, chirp or hold logs) into <base>.npz.
 
 Usage (PC or Pi, needs numpy):
     python merge_rl_parts.py rl_log_20261126_011500        # base name, or any one part file
-Every per-step array and every IMU / current record is concatenated in part order; iq_nodes_policy is kept once.
+Every per-step array and every IMU / current record is concatenated in part order; constants (node lists, chirp
+settings) are kept once. Part numbers may have 3 digits (before RL48) or 4.
 """
 
 import glob
@@ -11,12 +12,13 @@ import sys
 
 import numpy as np
 
-ONCE = {'iq_nodes_policy'}
+ONCE = {'iq_nodes_policy', 'nodes_policy', 'chirp_amp', 'chirp_phase', 'chirp_plan', 'chirp_mask', 'chirp_phases',
+        'chirp_taper', 'chirp_gap', 'tick'}
 
 
 def main(arg):
-    base = re.sub(r'(_part\d{3})?(\.npz)?$', '', arg)
-    files = sorted(glob.glob(base + '_part[0-9][0-9][0-9].npz'))
+    base = re.sub(r'(_part\d+)?(\.npz)?$', '', arg)
+    files = sorted(glob.glob(base + '_part[0-9]*.npz'), key=lambda f: int(re.search(r'_part(\d+)\.npz$', f).group(1)))
     if not files:
         sys.exit(f'no part files for {base}')
     out = {}

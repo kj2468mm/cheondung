@@ -39,6 +39,17 @@ Per actuator group:
   * observed_joint_pos(): joint positions as the robot's motor-side encoders report them. The encoders sit before
     the gearbox, so they see the motor, not the link: inside the backlash gap the motor sits at its target while
     the link hangs anywhere in the gap; motor = link + clip(target - link, +-gap/2), minus the zero offset
+  * encoder_lag_range / encoder_tau_range (default 0 = off): the motor does not sit at its target instantly, it
+    follows it with the lag of the position servo. The "target" of the line above is therefore the delayed
+    command, encoder_lag more physics steps old, passed through a first-order filter with time constant
+    encoder_tau (both random per env and joint at reset). Robot chirps 2026-11-24 and 2026-12-12 (roll gap 7.7 deg,
+    knee 5 deg, so the reading there is mostly this model): the roll encoders lag 75-90 ms and the knee encoders
+    60-80 ms behind the sent command, the old model 45-65 ms; 20 ms + tau 20 ms brings the encoder RMSE from
+    1.29 / 1.74 deg (roll / knee) to 1.11 / 1.34 (scripts/wrep/enc_fit.py, enc_band.py)
+  * encoder_vel (default off): the robot's joint velocity comes from the same motor-side encoders, so inside the
+    gap it is the motor's speed, not the link's. With the option on, observed_joint_vel() returns the time
+    derivative of the modelled encoder reading (per physics step, first-order smoothed). Walking logs 2026-12-12:
+    roll speed rms 1.5-1.6 rad/s on the robot, 0.5-0.8 rad/s as link speed in the sim, 1.6 from the encoder model
 
 Motor-side coordinates (joint-side units, after the gearbox), coupled group only:
     m_hip  = q_hip
@@ -46,6 +57,15 @@ Motor-side coordinates (joint-side units, after the gearbox), coupled group only
 Joint torques from motor torques (virtual work):
     tau_hip_joint  = t_hip + t_knee
     tau_knee_joint = t_knee
+Rotor inertia of the knee motor (rotor_coupling, default off): it turns with m_knee = q_hip + q_knee, so in joint
+coordinates the inertia matrix of the pair is [[J_h + J_k, J_k], [J_k, J_k]]. PhysX armature is diagonal, so the
+cross term J_k is missing and the two motors are coupled through an inertia that the robot does not have (single
+joint chirps 2026-12-12: on the robot the knee motor answers the same whether the hip moves or not, and the hip
+motor does not move at all in a knee-only sweep). rotor_coupling = c adds the missing term as joint torques from
+the joint accelerations of the last physics step (low-pass filtered):
+    tau_hip_joint  -= c * J_k * qdd_knee
+    tau_knee_joint -= c * J_k * qdd_hip
+This is one fixed-point step per physics step; it converges as sqrt(J_k / (J_h + J_k)) (< 1) per step.
 """
 
 from __future__ import annotations
@@ -129,6 +149,36 @@ class CheondungMotor(DCMotor):
                     if re.fullmatch(pat, name):
                         lo[i], hi[i] = a, b
             self._tgt_lo, self._tgt_hi = lo, hi
+        # missing rotor inertia cross term of the coupled pair: last joint velocity and filtered acceleration
+        self._rc = float(cfg.rotor_coupling) if self._coupled else 0.0
+        self._rc_prev = torch.zeros(n, len(names), device=self._device)
+        self._rc_acc = torch.zeros(n, len(names), device=self._device)
+        self._rc_init = torch.ones(n, dtype=torch.bool, device=self._device)
+        # knee rotor inertia J_k per env and knee joint, from the cfg armature (set_knee_rotor_inertia() overrides
+        # it, e.g. after an armature randomization event)
+        self._rc_jk = None
+        if self._rc > 0.0:
+            arm = cfg.armature
+            jk = [float(arm) if not isinstance(arm, dict) else
+                  next((v for pat, v in arm.items() if re.fullmatch(pat, names[i])), 0.0) for i in knee]
+            self._rc_jk = torch.tensor(jk, device=self._device).repeat(n, 1)
+        # encoder model: history of the motor-side target [steps, env, joint] and the lag [physics steps] per env / joint
+        elo, ehi = self._range_bounds(cfg.encoder_lag_range, names, "encoder_lag_range")
+        self._enc_lo, self._enc_hi = elo.round().long(), ehi.round().long()
+        self._enc_tlo, self._enc_thi = self._range_bounds(cfg.encoder_tau_range, names, "encoder_tau_range")
+        self._enc_on = bool((self._enc_hi > 0).any() or (self._enc_thi > 0).any())
+        self._enc_a = torch.ones(n, len(names), device=self._device)      # filter gain per physics step
+        self._enc_m = torch.zeros(n, len(names), device=self._device)     # modelled motor position (motor coords)
+        self._enc_len = int(self._enc_hi.max()) + 1
+        self._enc_hist = torch.zeros(self._enc_len, n, len(names), device=self._device) if self._enc_on else None
+        self._enc_lag = torch.zeros(n, len(names), dtype=torch.long, device=self._device)
+        self._enc_ptr = 0
+        self._enc_fill = torch.ones(n, dtype=torch.bool, device=self._device)
+        # motor-side velocity reading: previous encoder reading and the smoothed derivative (motor coords)
+        self._encv_on = bool(cfg.encoder_vel)
+        self._encv_prev = torch.zeros(n, len(names), device=self._device)
+        self._encv = torch.zeros(n, len(names), device=self._device)
+        self._encv_init = torch.ones(n, dtype=torch.bool, device=self._device)
         # servo velocity limit per motor output [rad/s, joint side] and its per-env random scale
         self._wlim0 = None
         if cfg.servo_vel_limit:
@@ -172,6 +222,16 @@ class CheondungMotor(DCMotor):
             buf.set_time_lag(lags, env_ids)
             buf.reset(env_ids)
         self._half_backlash[env_ids] = 0.5 * self._sample("backlash_range", num)
+        self._rc_init[env_ids] = True
+        self._rc_acc[env_ids] = 0.0
+        self._encv_init[env_ids] = True
+        self._encv[env_ids] = 0.0
+        if self._enc_on:
+            span = (self._enc_hi - self._enc_lo + 1).float()
+            self._enc_lag[env_ids] = self._enc_lo + (torch.rand(num, len(self._joint_names), device=self._device) * span).long().clamp(max=self._enc_hi)
+            tau = self._enc_tlo + (self._enc_thi - self._enc_tlo) * torch.rand(num, len(self._joint_names), device=self._device)
+            self._enc_a[env_ids] = torch.where(tau > 1e-6, 1.0 - torch.exp(-self.cfg.encoder_dt / tau.clamp(min=1e-6)), torch.ones_like(tau))
+            self._enc_fill[env_ids] = True
         vlo, vhi = self.cfg.voltage_scale_range
         self._volt[env_ids] = vlo + (vhi - vlo) * torch.rand(num, 1, device=self._device)
         nj = self._kp0.shape[1]
@@ -234,6 +294,11 @@ class CheondungMotor(DCMotor):
         f = -(ks * (m_pos - anchor) + cs * m_vel)
         return torch.max(torch.min(f, b_pos), -b_neg)
 
+    def set_knee_rotor_inertia(self, armature: torch.Tensor, env_ids=None):
+        """Knee joint armature [num_envs (or len(env_ids)), num knee joints] used by the rotor_coupling term."""
+        if self._rc_jk is not None:
+            self._rc_jk[slice(None) if env_ids is None else env_ids] = armature.to(self._device)
+
     def _to_motor(self, x: torch.Tensor) -> torch.Tensor:
         if not self._coupled:
             return x
@@ -255,8 +320,18 @@ class CheondungMotor(DCMotor):
             return joint_pos
         m = self._to_motor(joint_pos)
         hb = self._half_backlash
-        m_obs = m + torch.max(torch.min(self._m_des_true - m, hb), -hb) - self._offset
+        m_des = self._m_des_true
+        if self._enc_on:
+            m_des = self._enc_m
+        m_obs = m + torch.max(torch.min(m_des - m, hb), -hb) - self._offset
         return self._from_motor(m_obs)
+
+    def observed_joint_vel(self, joint_vel: torch.Tensor) -> torch.Tensor:
+        """Joint velocities [num_envs, num_joints of this group] as the motor-side encoders report them (cfg
+        encoder_vel); equals joint_vel when the option is off or before the first command."""
+        if not self._encv_on or self._m_des_true is None:
+            return joint_vel
+        return self._from_motor(self._encv)
 
     def compute(
         self, control_action: ArticulationActions, joint_pos: torch.Tensor, joint_vel: torch.Tensor
@@ -272,6 +347,26 @@ class CheondungMotor(DCMotor):
         # homing error: the motor zero sits at +offset from the model zero
         m_pos_des = m_pos_des + self._offset
         self._m_des_true = m_pos_des
+        if self._enc_on:
+            self._enc_ptr = (self._enc_ptr + 1) % self._enc_len
+            self._enc_hist[self._enc_ptr] = m_pos_des
+            if self._enc_fill.any():
+                self._enc_hist[:, self._enc_fill] = m_pos_des[self._enc_fill]
+                self._enc_m[self._enc_fill] = m_pos_des[self._enc_fill]
+                self._enc_fill[:] = False
+            idx = (self._enc_ptr - self._enc_lag) % self._enc_len
+            src = self._enc_hist.gather(0, idx.unsqueeze(0)).squeeze(0)
+            self._enc_m = self._enc_m + self._enc_a * (src - self._enc_m)
+        if self._encv_on:
+            m_ref = self._enc_m if self._enc_on else m_pos_des
+            hb = self._half_backlash
+            m_obs = m_pos + torch.max(torch.min(m_ref - m_pos, hb), -hb)
+            vel = (m_obs - self._encv_prev) / self.cfg.encoder_dt
+            vel[self._encv_init] = m_vel[self._encv_init]
+            self._encv[self._encv_init] = m_vel[self._encv_init]
+            self._encv_init[:] = False
+            self._encv_prev = m_obs
+            self._encv = self._encv + self.cfg.encoder_vel_filter * (vel - self._encv)
 
         # backlash: no torque is transmitted while the error is inside the gear gap
         err = m_pos_des - m_pos
@@ -301,6 +396,15 @@ class CheondungMotor(DCMotor):
         tau = t_motor.clone()
         if self._coupled:
             tau[:, self._hip_idx] = t_motor[:, self._hip_idx] + t_motor[:, self._knee_idx]
+            if self._rc > 0.0:
+                acc = (joint_vel - self._rc_prev) / self.cfg.rotor_coupling_dt
+                acc[self._rc_init] = 0.0
+                self._rc_init[:] = False
+                self._rc_prev = joint_vel.clone()
+                self._rc_acc = self._rc_acc + self.cfg.rotor_coupling_filter * (acc - self._rc_acc)
+                jk = self._rc * self._rc_jk
+                tau[:, self._hip_idx] = tau[:, self._hip_idx] - jk * self._rc_acc[:, self._knee_idx]
+                tau[:, self._knee_idx] = tau[:, self._knee_idx] - jk * self._rc_acc[:, self._hip_idx]
         tau = tau + eff_ff
         self.applied_effort = tau
         control_action.joint_efforts = tau
@@ -318,6 +422,25 @@ class CheondungMotorCfg(DCMotorCfg):
 
     class_type: type = CheondungMotor
     couple_knee: bool = False
+    encoder_lag_range: tuple[float, float] | dict = (0.0, 0.0)
+    """Extra age [physics steps] of the target that the modelled motor-side encoder follows inside the backlash gap
+    (servo lag), random integer per env and joint at reset: one (lo, hi) or {joint regex: (lo, hi)}. Default off."""
+    encoder_tau_range: tuple[float, float] | dict = (0.0, 0.0)
+    """Time constant [s] of the first-order filter between that target and the modelled motor position, random per
+    env and joint at reset: one (lo, hi) or {joint regex: (lo, hi)}. Default off."""
+    encoder_vel: bool = False
+    """Model the motor-side velocity reading (observed_joint_vel) as the derivative of the modelled encoder."""
+    encoder_vel_filter: float = 0.25
+    """First-order smoothing gain per physics step of that velocity (0.25 at 5 ms = about 17 ms)."""
+    encoder_dt: float = 0.005
+    """Physics step [s] used for the encoder filter (and the meaning of one encoder_lag step)."""
+    rotor_coupling: float = 0.0
+    """Scale of the knee rotor inertia cross term between hip and knee (coupled group only; 1 = the full knee
+    armature, 0 = off = diagonal armature only). See the module docstring."""
+    rotor_coupling_dt: float = 0.005
+    """Physics step [s] used for the joint acceleration of the cross term."""
+    rotor_coupling_filter: float = 1.0
+    """Low-pass factor per physics step on that acceleration (1 = unfiltered)."""
     hip_suffix: str = "_hip_joint"
     knee_suffix: str = "_knee_joint"
     min_delay: int = 0

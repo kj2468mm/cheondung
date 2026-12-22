@@ -14,7 +14,7 @@ Tilt mode (RL20, controller m = 1, needs the tilt policy file): a second policy 
 Walk -> tilt only after the walking command has been zero for SWITCH_TO_TILT_S (the tilt policy starts from a
 standing robot); tilt -> walk after the tilt command has ramped back to zero for SWITCH_TO_WALK_S. Both policies
 keep their observation history every step (the one not in control sees a zero command and the applied action).
-While walking, the new steps are also written every AUTOSAVE_S as rl_log_<start time>_partNNN.npz (fsync'd), so a
+While walking, the new steps are also written every AUTOSAVE_S as rl_log_<start time>_partNNNN.npz (fsync'd), so a
 power cut keeps everything but the last <= AUTOSAVE_S; a normal stop writes the full log and deletes the parts.
 Join leftover parts on the PC with merge_rl_parts.py.
 A log of every step is saved as rl_log_<start time>.npz when the loop ends, with every raw IMU frame (100 Hz,
@@ -57,8 +57,52 @@ RL33 (2026-12-01, KJ: a knee drive died after sprinting): knee heat warning. IQ_
   warnings only, the robot keeps walking. 7th status field heat = hottest drive in % of HEAT_I_HIGH^2 (-1 unknown),
   log key 'heat'. The thresholds are first guesses (no temperature sensor readable over CAN in firmware 0.5.1):
   tune them on the robot.
+RL48 (2026-12-14, KJ: the log must survive a sudden power-off, saved every 5 s for certain): AUTOSAVE_S 20 -> 5;
+  every log file write also flushes its folder entry (a renamed file is only on the card once the folder is);
+  part files named _partNNNN (4 digits: 5 s parts pass 999 after 83 min); log names never reuse a name that has
+  files (no battery clock: after a power cut the same start time can come again and would overwrite the parts);
+  chirp and hold modes write part files too and their final file is flushed like the walking log.
+RL49 (2026-12-14, KJ: FR roll motor burnt while standing / sitting; watch the phase current of every motor and warn
+  the controller when it stays high, told apart from the load of walking / running): IQ_LOG 'all' polls all 12
+  drives round robin (IQ_PER_TICK, 8.3 Hz each, same bus load as 'knee'). HeatWatch keeps two estimates per drive:
+  heat (Iq^2 over HEAT_TAU, codes 8 / 9, thresholds per joint type) and stall (Iq^2 over STALL_TAU counted only
+  while the joint's average |speed| is below STALL_V, code 10 <E,10,stall 0x018 FR_roll 5.6 A not moving (..%)>).
+  Status line gets an 8th field stall %, log key 'stall'. Warnings only: the robot keeps doing what it does.
+RL50 (2026-12-14, KJ: also warn on how long command and measured angle stay apart while idle): GapWatch, code 11
+  <E,11,gap 0x018 FR_roll 13.7 deg for 24 s> when a joint that stands still keeps |target - measured| above
+  GAP_DEG for GAP_S; log key 'gap' = longest held time [s]. Independent of the current readings. Warning only.
+RL51 (2026-12-14): gap timer capped at GAP_S + GAP_CAP so the warning ends 2.5 s after the joint is free (RL50
+  kept warning for half the held time: 4 min after a 500 s hold). The shown time still counts from the gap's start.
+RL52 (2026-12-18, KJ: fix the control-loop pauses): the old robot logs show the longest 20 ms step growing with the
+  run length (about 26 ms per minute of run: ~60 ms in 2 min runs, ~290 ms at 11 min, 1.0-1.3 s at 36-45 min) and
+  a 30-60 ms step at every part save. Cause: the log was a Python list of per-step lists (1000 new list objects a
+  second, never freed), so every full garbage collection walked all of them, and the part saver converted its
+  slice with one long np.asarray call that kept the interpreter lock. Now: (1) LogCol keeps each log column in
+  float32 numpy blocks (same file contents); (2) gc_quiet() before each control loop: collect once, freeze what
+  exists, no automatic full collections during the run (young collections stay on); (3) log key 'gc' = longest
+  garbage collection [ms] since the previous step, to check on the robot.
+RL53 (2026-12-20, KJ: what only warns and does not stop the robot is W, not E): the warnings leave as <W,n,text*CS>
+  (warn_line), numbered from 1: W1 heat warning (was E8), W2 heat high (E9), W3 stall load (E10), W4 position gap
+  (E11), W5 homing refused because the robot is not stopped (was E5). E0 .. E7 stay: stops and refused starts. Older
+  entries above that write codes 8 .. 11 describe the lines up to RL52. A warning never touches the err field of the
+  status line. Controller page v59 reads both forms.
+RL54 (2026-12-20, KJ: after a start refused for the tilt go straight to RL on the new spot, no new homing): run_rl
+  returns REFUSED_TILT then; can_do_rl_f.py waits for the start button / the controller start (a = 7) and calls it
+  again, all start checks from the beginning. Every other end of run_rl returns None (stopped state, as before).
+  Codes (KJ: the refused start is split in two, the numbers behind it move up by one): 5 start refused for the tilt,
+  6 start refused because IMU / encoder frames are missing, 7 start-up check (was 6), 8 scan after homing (was 7).
+  The phase line carries the numbering for the controller page: <P,n,2*CS> (no 3rd field = the numbers up to RL53).
+  E7 / E8 now name every failing part, one line each ("2/3 roll 0x019 err axis 0x40 motor 0x8"), and so do E2 / E3
+  and the refused starts: 'drive fault 1/2 0x013 axis 0x40 motor state 1', 'sensor data missing 2/5 0x014 FL_hip',
+  'refused: no frames 1/1 IMU acc/gyro/euler'. After a stop the drives are damped first; then (LATE_S later, for
+  parts that failed a moment after the first one) the list is completed and sent, the whole list ERR_REPEAT times.
+  Also in RL54 (2026-12-21, KJ: the roll motors go back to their old mounting): sidl = [0x018, 0x019, 0x020, 0x021] in
+  can_do_rl_f.py again (RL 0x018, RR 0x019, FL 0x020, FR 0x021), the RL27 swap is undone. Joint names in the warning lines
+  come from the map, so "0x018 FR_roll" of RL27 .. RL53 reads "0x018 RL_roll" now.
 """
 
+import gc
+import glob
 import math as m
 import os
 import threading
@@ -72,6 +116,7 @@ import rl_odo
 
 RAMP_T = 1.5                    # s, stand pose -> q = 0
 HOLD_T = 0.5                    # s, hold q = 0 before the policy starts
+REFUSED_TILT = 'tilt'           # run_rl result: start refused because of the tilt only (RL54)
 UPRIGHT_GZ = -0.9               # start only when gravity z is below this (tilt < ~25 deg)
 FALL_GZ = -0.5                  # stop when gravity z rises above this (tilt > 60 deg)
 STALE_S = 0.1                   # encoder / IMU data older than this is missing
@@ -86,14 +131,16 @@ CMD_DEC = (3.0, 3.0, 4.0)       # command slew while slowing down (toward 0 or r
 CMD_DEAD = 0.03                 # dead band on each command after scaling
 PRINT_S = 1.0                   # status print period [s]
 LOG = True
-AUTOSAVE_S = 20.0               # RL walking: write the new log steps to a part file this often (power-cut safety)
+AUTOSAVE_S = 5.0                # write the new log steps to a part file this often (power-cut safety; RL48: was 20)
 # Motor current logging with Get_Iq requests (cmd 0x014, one remote frame + one answer per read) on can1
 # (250 kbit/s, ~70 % busy with position commands, encoder frames and heartbeats):
 #   'off'
 #   'hip'  : the 4 hip (thigh) drives every second tick (25 Hz each, +200 frames/s, bus ~78 %)
 #   'FL' / 'FR' / 'RL' / 'RR' : roll, hip and knee drive of one leg every second tick (25 Hz each, +150 frames/s)
-#   'knee' : the 4 knee drives every second tick (25 Hz each, +200 frames/s); feeds the heat warning (RL33)
-IQ_LOG = 'knee'
+#   'knee' : the 4 knee drives every second tick (25 Hz each, +200 frames/s)
+#   'all'  : all 12 drives, IQ_PER_TICK requests per tick round robin (8.3 Hz each, +200 frames/s like 'knee')
+# The polled drives feed the current watch (heat + stall warnings, RL49); 'all' is needed to watch every motor.
+IQ_LOG = 'all'
 IQ_EVERY = 2                    # ticks between requests
 # tilt mode: controller -> tilt policy command (roll, pitch, yaw [rad], height [m]); training frame: roll + = right
 # side down, pitch + = nose down, yaw + = body turned left over the feet, height + = up. Controller: pad left
@@ -105,30 +152,38 @@ SWITCH_TO_TILT_S = 1.0          # walking command zero this long (= the 50-step 
 SWITCH_TO_WALK_S = 0.5          # tilt command back at zero this long before the walking policy
 TEL_EVERY = 10                  # steps between telemetry lines to the controller (5 Hz)
 ERR_REPEAT = 3                  # each error line is sent this often (BLE notify may drop one)
+LATE_S = 0.15                   # s after the damping command before the list of failed parts is completed (RL54)
 ERR_TEXT_MAX = 80               # characters of the reason text in an error line (RL32: 48 -> 80)
 
 
-def err_line(code, text):
+def err_line(code, text, kind='E'):
     """Error line to the controller: <E,code,text*CS>, same XOR checksum as the telemetry and command lines.
-    The text is reduced to printable ASCII without the frame characters , * < >."""
+    The text is reduced to printable ASCII without the frame characters , * < >. kind 'W' = warning line."""
     txt = ''.join(ch if 32 <= ord(ch) < 127 and ch not in ',*<>' else ' ' for ch in str(text))[:ERR_TEXT_MAX]
-    body = f'E,{int(code)},{txt}'
+    body = f'{kind},{int(code)},{txt}'
     c = 0
     for ch in body:
         c ^= ord(ch)
     return f'<{body}*{c:02X}\n'
 
 
+def warn_line(code, text):
+    """Warning line <W,code,text*CS> (RL53): the robot keeps doing what it does."""
+    return err_line(code, text, 'W')
+
+
 BAT_UNKNOWN = -1                # battery field of the status line until the robot has a battery estimate
 
 
-def status_line(err, bat, vx, vz, vbat=None, heat=None):
-    """Status line to the controller: <T,err,bat,vx_mm,vz_mm,vbat_cV,heat*CS> (RL30, vbat RL31, heat RL33).
-    bat [%] None -> BAT_UNKNOWN; vbat [V] None -> -1; heat [% of HEAT_I_HIGH^2] None or < 0 -> -1."""
+def status_line(err, bat, vx, vz, vbat=None, heat=None, stall=None):
+    """Status line to the controller: <T,err,bat,vx_mm,vz_mm,vbat_cV,heat,stall*CS> (RL30, vbat RL31, heat RL33,
+    stall RL49). bat [%] None -> BAT_UNKNOWN; vbat [V] None -> -1; heat / stall [% of the worst drive's own
+    level] None or < 0 -> -1."""
     b = BAT_UNKNOWN if bat is None else int(round(max(0.0, min(100.0, bat))))
     vb = -1 if vbat is None else int(round(vbat * 100))
     hp = -1 if heat is None or heat < 0 else int(round(min(999.0, heat)))
-    body = f'T,{int(err)},{b},{int(round(vx * 1000))},{int(round(vz * 1000))},{vb},{hp}'
+    sp = -1 if stall is None or stall < 0 else int(round(min(999.0, stall)))
+    body = f'T,{int(err)},{b},{int(round(vx * 1000))},{int(round(vz * 1000))},{vb},{hp},{sp}'
     c = 0
     for ch in body:
         c ^= ord(ch)
@@ -138,9 +193,9 @@ def status_line(err, bat, vx, vz, vbat=None, heat=None):
 IMU_STREAM = {0x33: 'acc', 0x34: 'gyro', 0x35: 'euler'}
 
 
-def missing_sensors(enc, imu, jmap, age=STALE_S):
-    """Stale sensors as text: 'IMU acc/gyro/euler' (stale IMU streams) and '0x014 FL_hip' per stale encoder
-    node; more than 4 stale nodes are summarized. Empty string when everything is fresh."""
+def missing_list(enc, imu, jmap, age=STALE_S):
+    """Stale sensors as a list of (part, text): ('IMU', 'IMU acc/gyro/euler') with the stale streams and
+    (node, '0x014 FL_hip') for every stale encoder node (RL54: never summarized). Empty when everything is fresh."""
     now = t.monotonic()
     out = []
     try:
@@ -149,37 +204,43 @@ def missing_sensors(enc, imu, jmap, age=STALE_S):
     except AttributeError:
         gone = [] if imu.ok(age) else ['?']
     if gone:
-        out.append('IMU ' + '/'.join(gone))
+        out.append(('IMU', 'IMU ' + '/'.join(gone)))
     _, _, ts, _ = enc.snapshot()
     name = {n: rl_io.JOINT_NAMES[i] for i, n in enumerate(jmap.node)}
-    stale = [n for n in enc.nodes if now - ts[n] > age]
-    if len(stale) == len(enc.nodes):
-        out.append(f'all {len(stale)} encoders')
-    elif len(stale) > 4:
-        out.append(f'{len(stale)} encoders: ' + ' '.join(f'0x{n:03X}' for n in stale[:4]) + ' ...')
-    else:
-        out.extend(f'0x{n:03X} {name.get(n, "?")}' for n in stale)
-    return ' '.join(out)
+    return out + [(n, f'0x{n:03X} {name.get(n, "?")}') for n in enc.nodes if now - ts[n] > age]
+
+
+def missing_sensors(enc, imu, jmap, age=STALE_S):
+    """missing_list as one text (terminal prints)."""
+    return ' '.join(x for _, x in missing_list(enc, imu, jmap, age))
+
+
+def fault_list(enc):
+    """Drive faults as a list of (part, text): ('0x013', '0x013 axis 0x40 motor state 1')."""
+    return [(f.split(':')[0], f.replace(': ', ' ', 1)) for f in enc.drive_faults()]
 
 
 def err_code(reason):
     """Stop reason text -> error code for the controller."""
-    for key, code in (('battery', 1), ('drive fault', 2), ('sensor', 3), ('fall', 4), ('refused', 5)):
+    for key, code in (('battery', 1), ('drive fault', 2), ('sensor', 3), ('fall', 4),
+                      ('refused: no frames', 6), ('refused', 5)):
         if reason.startswith(key) or key in reason:
             return code
     return 0
 
 
-def report(send_tel, reason, vbat=None):
-    """Send the stop reason to the controller (no-op without a telemetry path). Never raises."""
+def report(send_tel, reason, vbat=None, items=()):
+    """Send the stop reason to the controller (no-op without a telemetry path). Never raises.
+    items: texts of the failed parts -> one line 'reason k/N text' per part (RL54)."""
     if send_tel is None:
         return
     try:
         code = err_code(reason)
-        line = err_line(code, reason)
+        texts = [f'{reason} {k}/{len(items)} {x}' for k, x in enumerate(items, 1)] or [reason]
         for _ in range(ERR_REPEAT):
-            send_tel(line)
-            t.sleep(0.05)
+            for x in texts:
+                send_tel(err_line(code, x))
+                t.sleep(0.05)
         send_tel(status_line(code, None, 0.0, 0.0, vbat))
     except Exception:  # noqa: BLE001
         pass
@@ -203,6 +264,106 @@ SWITCH_TO_EMOTE_S = 1.0         # walking command zero this long before the emot
 EMOTE_REQ_WAIT = 2.0            # s, a request waits this long for the robot to stand still
 
 
+# ---- log storage and garbage collection (RL52)
+LOG_BLOCK = 3000                # steps per log block (1 min at 50 Hz)
+GC_FULL_EVERY = 1000000         # young collections between two automatic full ones (= none during a run)
+
+
+class LogCol:
+    """One log column kept in float32 numpy blocks instead of a Python list of per-step lists.
+
+    Supports what the loops and the savers use: append(value), len(), col[a:b] (a new array), np.asarray(col).
+    A value that does not fit is stored as NaN and counted: a log write must never stop the control loop."""
+
+    __slots__ = ('blocks', 'n', 'shape', 'bad')
+
+    def __init__(self):
+        self.blocks, self.n, self.shape, self.bad = [], 0, None, 0
+
+    def append(self, v):
+        i = self.n % LOG_BLOCK
+        try:
+            if i == 0:
+                if self.shape is None:
+                    self.shape = np.shape(v)
+                self.blocks.append(np.empty((LOG_BLOCK,) + self.shape, np.float32))
+            self.blocks[-1][i] = v
+        except Exception as e:  # noqa: BLE001
+            if self.shape is None:
+                self.shape = ()
+            if len(self.blocks) * LOG_BLOCK <= self.n:
+                self.blocks.append(np.empty((LOG_BLOCK,) + self.shape, np.float32))
+            self.blocks[-1][i] = np.nan
+            self.bad += 1
+            if self.bad == 1:
+                print('log value dropped (stored as NaN):', e)
+        self.n += 1
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, s):
+        if not isinstance(s, slice):
+            i = s + self.n if s < 0 else s
+            if not 0 <= i < self.n:
+                raise IndexError(s)
+            return self.blocks[i // LOG_BLOCK][i % LOG_BLOCK]
+        a, b, step = s.indices(self.n)
+        if step != 1:
+            raise ValueError('LogCol slices need step 1')
+        out = np.empty((max(b - a, 0),) + (self.shape or ()), np.float32)
+        i = a
+        while i < b:
+            k, j = divmod(i, LOG_BLOCK)
+            cnt = min(LOG_BLOCK - j, b - i)
+            out[i - a:i - a + cnt] = self.blocks[k][j:j + cnt]
+            i += cnt
+        return out
+
+    def __array__(self, dtype=None, copy=None):
+        a = self[0:self.n]
+        return a if dtype is None else a.astype(dtype, copy=False)
+
+
+def new_log(keys):
+    return {k: LogCol() for k in keys}
+
+
+_gc_state = {'t': 0.0, 'max': 0.0}
+
+
+def _gc_watch(phase, info):
+    if phase == 'start':
+        _gc_state['t'] = t.perf_counter()
+    else:
+        d = (t.perf_counter() - _gc_state['t']) * 1000.0
+        if d > _gc_state['max']:
+            _gc_state['max'] = d
+
+
+def gc_quiet():
+    """Call once right before a control loop starts (takes 0.1-0.3 s on the Pi; the drives hold their targets).
+
+    Everything alive now (modules, policy weights, tables) is moved out of the collector's sight, and automatic
+    FULL collections are switched off for the run: their time grows with everything the process has allocated
+    and stopped the loop for up to 1.3 s in the logs before RL52. Young collections (new objects only, well
+    below 1 ms here) stay on, so short-lived reference cycles are still freed."""
+    if _gc_watch not in gc.callbacks:
+        gc.callbacks.append(_gc_watch)
+    gc.collect()
+    gc.freeze()
+    th = gc.get_threshold()
+    gc.set_threshold(th[0], th[1], GC_FULL_EVERY)
+    _gc_state['max'] = 0.0
+
+
+def gc_take():
+    """Longest garbage collection [ms] since the previous call."""
+    v = _gc_state['max']
+    _gc_state['max'] = 0.0
+    return v
+
+
 def _write_npz(name, arrays):
     """Write an .npz through a temporary file, flushed to the SD card (survives a power cut once returned)."""
     tmp = name + '.tmp'
@@ -211,6 +372,73 @@ def _write_npz(name, arrays):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, name)
+    _fsync_dir(name)
+
+
+def _fsync_dir(name):
+    """Flush the folder entry of a file: after a rename the new name is only safe once the folder is on the card."""
+    try:
+        fd = os.open(os.path.dirname(os.path.abspath(name)), os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError as e:
+        print('folder flush failed:', name, e)
+
+
+def _log_base(prefix):
+    """Log base name from the clock, e.g. rl_log_20261214_001500. The Pi has no battery clock: after a power cut
+    the same time can come again, so a name that already has files (full log or parts) gets _r2, _r3, ..."""
+    stamp = t.strftime(prefix + '_%Y%m%d_%H%M%S')
+    base, k = stamp, 1
+    while glob.glob(base + '.npz') or glob.glob(base + '_part*'):
+        k += 1
+        base = f'{stamp}_r{k}'
+    return base
+
+
+class PartSaver:
+    """Power-cut safety for the chirp and hold logs: every AUTOSAVE_S the new steps (with the new IMU frames and
+    current answers) go to <base>_partNNNN.npz in a thread. tick() costs a slice copy; a part is skipped while the
+    previous one is still being written (its steps go into the next part)."""
+
+    def __init__(self, base, enc, imu, iq_on, extra, t0):
+        self.base, self.enc, self.imu, self.iq_on, self.extra, self.t0 = base, enc, imu, iq_on, extra, t0
+        self.parts = []
+        self.n = self.imu_i = self.iq_i = 0
+        self.t_save = t0
+        self.th = None
+
+    def tick(self, now, log):
+        if now - self.t_save < AUTOSAVE_S or (self.th is not None and self.th.is_alive()):
+            return
+        n = len(log['t'])
+        chunk = {k: v[self.n:n] for k, v in log.items()}
+        imu_rec, self.imu_i = self.imu.rec_slice(self.imu_i)
+        iq_rec, self.iq_i = self.enc.iq_slice(self.iq_i) if self.iq_on else ([], self.iq_i)
+        name = f'{self.base}_part{len(self.parts):04d}.npz'
+        self.parts.append(name)
+        self.th = threading.Thread(target=_save_part, daemon=True,
+                                   args=(name, chunk, imu_rec, iq_rec, self.extra, self.t0))
+        self.th.start()
+        self.n, self.t_save = n, now
+
+    def write_full(self, name, arrays):
+        """Final log: wait for a running part, write the full file (flushed), then delete the parts."""
+        if self.th is not None:
+            self.th.join(timeout=3.0)
+        try:
+            _write_npz(name, arrays)
+        except Exception as e:  # noqa: BLE001
+            print('log save failed:', name, e, '- part files kept:', len(self.parts))
+            return False
+        for p in self.parts:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+        return True
 
 
 def _save_part(name, chunk, imu_rec, iq_rec, extra, t0):
@@ -267,6 +495,8 @@ def _iq_nodes(jmap):
         return nodes[1::3]
     if IQ_LOG == 'knee':
         return nodes[2::3]
+    if IQ_LOG == 'all':
+        return nodes
     legs = ('FL', 'FR', 'RL', 'RR')
     if IQ_LOG in legs:
         k = legs.index(IQ_LOG)
@@ -285,71 +515,175 @@ def _iq_probe(enc, send_msg, node, wait=0.1):
     return False
 
 
-# knee heat warning (RL33): first-order I^2 estimate of each drive's heating, warnings to the controller only
+# motor current watch on all 12 drives (RL33: knees only -> RL49), warnings to the controller only. Two estimates
+# per drive from the measured Iq (phase current amplitude):
+#   heat  : first-order average of Iq^2 over HEAT_TAU. Load that builds up while walking / running -> W1 / W2.
+#   stall : the same average over STALL_TAU, but only the current that flows while the joint stands still counts
+#           (average |joint speed| below STALL_V). A motor that pushes without moving heats the same windings all
+#           the time and nothing in the gait relieves it -> W3. Walking and running keep every joint moving,
+#           so their current never reaches this estimate, however high it is.
+# All thresholds are first guesses (motor ratings unknown; FR roll burnt on 2026-12-12 at an estimated 5-6 A
+# held for minutes without motion): tune them from the first logs with all 12 currents. Roll values chosen with
+# the logs of 12-11 (two normal runs: no warning) and the failure run (stall warning 12 min before the collapse),
+# using roll currents ESTIMATED from the position error (v117/rl49_replay.py).
 HEAT_TAU = 60.0                 # s, heating time constant of a drive (board + motor, first guess)
-HEAT_I_WARN = 10.0              # A rms over ~HEAT_TAU -> warning 8 (first guess, current_lim is 20 A)
-HEAT_I_HIGH = 13.0              # A rms -> warning 9; heat % = estimate / HEAT_I_HIGH^2
+HEAT_I_WARN = {'roll': 6.0, 'hip': 10.0, 'knee': 10.0}     # A rms over ~HEAT_TAU -> W1
+HEAT_I_HIGH = {'roll': 8.0, 'hip': 13.0, 'knee': 13.0}     # A rms -> W2; heat % = estimate / high^2
 HEAT_HYST = 0.85                # a level clears below this fraction of its threshold
 HEAT_RESEND_S = 10.0            # warning line resent this often while the level holds
 HEAT_IQ_MAX_AGE = 0.5           # s, an older Iq answer is not used
+STALL_TAU = 15.0                # s: a step to 1.5 x the threshold warns after ~9 s, 1.2 x after ~18 s
+STALL_I = {'roll': 4.5, 'hip': 6.0, 'knee': 6.0}           # A rms while not moving -> W3; stall % = est / this^2
+STALL_V = 0.3                   # rad/s (joint side): average |speed| below this = the joint stands still
+STALL_V_TAU = 0.5               # s, averaging of |joint speed| for that test (a gait reversal is not "still")
+IQ_PER_TICK = 2                 # IQ_LOG 'all': Get_Iq requests per tick, round robin (12 drives -> 8.3 Hz each)
 
 
 class HeatWatch:
-    """update(enc) -> (node, I_rms [A], heat %) of the hottest watched drive; level 0 / 1 warn / 2 high."""
+    """Current watch of the polled drives: heat (load over time) and stall (current while not moving) per drive.
+    check(enc, speed, send_tel) -> (heat %, stall %) of the worst drive, each relative to its own threshold."""
 
     def __init__(self, nodes, names):
-        self.h = {n: 0.0 for n in nodes}
+        self.nodes = list(nodes)
         self.names = names
+        self.kind = {n: str(names.get(n, 'x_knee')).split('_')[-1] for n in self.nodes}
+        self.h = {n: 0.0 for n in self.nodes}       # heat estimate [A^2]
+        self.s = {n: 0.0 for n in self.nodes}       # stall estimate [A^2]
         self.t_last = None
         self.level = 0
         self.t_sent = -1e9
+        self.stall_on = False
+        self.t_stall_sent = -1e9
         self.pct = -1.0
+        self.stall_pct = -1.0
 
-    def update(self, enc):
+    def update(self, enc, speed=None):
+        """speed: {node: average |joint speed| [rad/s]} (None = unknown: nothing counts as stall)."""
         now = t.monotonic()
         dt = 0.0 if self.t_last is None else now - self.t_last
         self.t_last = now
-        k = min(1.0, dt / HEAT_TAU)
+        kh = min(1.0, dt / HEAT_TAU)
+        ks = min(1.0, dt / STALL_TAU)
         seen = False
-        for n in self.h:
+        for n in self.nodes:
             v = enc.iq.get(n)
             if v is None or now - v[2] > HEAT_IQ_MAX_AGE:
                 continue
             seen = True
-            self.h[n] += (v[1] * v[1] - self.h[n]) * k
-        if not self.h:
-            return None, 0.0, -1.0
-        n = max(self.h, key=self.h.get)
-        i_rms = m.sqrt(self.h[n])
-        self.pct = 100.0 * self.h[n] / HEAT_I_HIGH ** 2 if seen or self.pct >= 0 else -1.0
-        return n, i_rms, self.pct
+            i2 = v[1] * v[1]
+            self.h[n] += (i2 - self.h[n]) * kh
+            still = speed is not None and speed.get(n, 1e9) < STALL_V
+            self.s[n] += ((i2 if still else 0.0) - self.s[n]) * ks
+        if not self.nodes:
+            return
+        if seen or self.pct >= 0:
+            self.pct = max(100.0 * self.h[n] / HEAT_I_HIGH[self.kind[n]] ** 2 for n in self.nodes)
+            self.stall_pct = max(100.0 * self.s[n] / STALL_I[self.kind[n]] ** 2 for n in self.nodes)
 
-    def check(self, enc, send_tel):
-        """Update and send a warning on a level rise or every HEAT_RESEND_S while warned. Returns heat %."""
-        n, i_rms, pct = self.update(enc)
-        if n is None:
-            return pct
-        lvl = self.level
-        if i_rms >= HEAT_I_HIGH:
-            lvl = 2
-        elif i_rms >= HEAT_I_WARN:
-            lvl = max(1, lvl if i_rms >= HEAT_HYST * HEAT_I_HIGH else 1)
-        elif i_rms < HEAT_HYST * HEAT_I_WARN:
-            lvl = 0
+    def _send(self, code, txt, send_tel):
+        if send_tel is None:
+            return
+        try:
+            line = warn_line(code, txt)
+            for _ in range(ERR_REPEAT):
+                send_tel(line)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def check(self, enc, speed, send_tel):
+        """Update and send warnings on a level rise or every HEAT_RESEND_S while warned."""
+        self.update(enc, speed)
+        if not self.nodes:
+            return -1.0, -1.0
         now = t.monotonic()
+        # heat: the drive closest to its own high level
+        n = max(self.nodes, key=lambda x: self.h[x] / HEAT_I_HIGH[self.kind[x]] ** 2)
+        i_rms, warn, high = m.sqrt(self.h[n]), HEAT_I_WARN[self.kind[n]], HEAT_I_HIGH[self.kind[n]]
+        lvl = self.level
+        if i_rms >= high:
+            lvl = 2
+        elif i_rms >= warn:
+            lvl = max(1, lvl if i_rms >= HEAT_HYST * high else 1)
+        elif i_rms < HEAT_HYST * warn:
+            lvl = 0
         if lvl > 0 and (lvl > self.level or now - self.t_sent >= HEAT_RESEND_S):
-            txt = f'heat 0x{n:03X} {self.names.get(n, "?")} {i_rms:.1f} A rms ({pct:.0f}%)'
+            txt = f'heat 0x{n:03X} {self.names.get(n, "?")} {i_rms:.1f} A rms ({self.pct:.0f}%)'
             print(('HEAT HIGH: ' if lvl == 2 else 'heat warning: ') + txt)
+            self._send(lvl, txt, send_tel)
+            self.t_sent = now
+        self.level = lvl
+        # stall: the drive closest to its own stall level
+        n = max(self.nodes, key=lambda x: self.s[x] / STALL_I[self.kind[x]] ** 2)
+        i_st, lim = m.sqrt(self.s[n]), STALL_I[self.kind[n]]
+        on = i_st >= lim or (self.stall_on and i_st >= HEAT_HYST * lim)
+        if on and (not self.stall_on or now - self.t_stall_sent >= HEAT_RESEND_S):
+            txt = f'stall 0x{n:03X} {self.names.get(n, "?")} {i_st:.1f} A not moving ({self.stall_pct:.0f}%)'
+            print('STALL LOAD: ' + txt)
+            self._send(3, txt, send_tel)
+            self.t_stall_sent = now
+        self.stall_on = on
+        return self.pct, self.stall_pct
+
+
+# position gap watch (RL50, KJ: warn when command and measured angle stay apart while the robot idles): a joint
+# that stands still (same test as the stall estimate) with |target - measured| above GAP_DEG keeps a timer running;
+# after GAP_S the controller gets <W,4,gap 0x018 FR_roll 13.7 deg for 24 s>, resent every HEAT_RESEND_S with the
+# growing time. Needs no current reading, so it also works when a drive's Iq answers are missing. Warning only.
+# Levels from the logs (largest gap held for 20 s while still): roll <= 3.5 deg in the normal runs of 12-11,
+# 8-22 deg in the failure run of 12-12; hip <= 6.8 (failure 8.3); knee up to 23.5 in a normal run (the knees
+# carry the weight and their gap includes linkage play), so the knee level only catches a gross miss.
+GAP_DEG = {'roll': 6.0, 'hip': 12.0, 'knee': 30.0}
+GAP_S = 20.0                    # s the gap has to be held before the first warning
+GAP_DECAY = 2.0                 # the timer runs down this many times faster than it runs up (short dips do not reset)
+GAP_CAP = 5.0                   # s the timer may run past GAP_S (RL51): after a long hold the warning still ends
+                                # GAP_CAP / GAP_DECAY = 2.5 s after the joint is free; the shown time keeps counting
+
+
+class GapWatch:
+    """check() at the telemetry rate -> longest held gap time [s] over the joints (policy order)."""
+
+    def __init__(self, names, nodes):
+        self.names = list(names)
+        self.nodes = list(nodes)
+        self.lim = [m.radians(GAP_DEG[str(n).split('_')[-1]]) for n in self.names]
+        self.over = [0.0] * len(self.names)         # timer [s], capped at GAP_S + GAP_CAP
+        self.t0 = [None] * len(self.names)          # when the present gap began (timer left 0), for the shown time
+        self.t_sent = -1e9
+        self.on = False
+
+    def check(self, q, tgt, spd, dt, send_tel):
+        now = t.monotonic()
+        worst, gap_w, held = 0, 0.0, 0.0
+        for i in range(len(self.over)):
+            gap = abs(tgt[i] - q[i])
+            if spd[i] < STALL_V and gap >= self.lim[i]:
+                if self.t0[i] is None:
+                    self.t0[i] = now - dt
+                self.over[i] = min(GAP_S + GAP_CAP, self.over[i] + dt)
+            else:
+                self.over[i] = max(0.0, self.over[i] - GAP_DECAY * dt)
+                if self.over[i] <= 0.0:
+                    self.t0[i] = None
+            h = 0.0 if self.t0[i] is None or self.over[i] < GAP_S else now - self.t0[i]
+            if i == 0 or (self.over[i], h) > (self.over[worst], held):
+                worst, gap_w, held = i, gap, h
+        on = self.over[worst] >= GAP_S
+        if not on:
+            held = self.over[worst]
+        if on and gap_w >= self.lim[worst] and (not self.on or now - self.t_sent >= HEAT_RESEND_S):
+            txt = (f'gap 0x{self.nodes[worst]:03X} {self.names[worst]} {m.degrees(gap_w):.1f} deg '
+                   f'for {held:.0f} s')
+            print('POSITION GAP: ' + txt)
             if send_tel is not None:
                 try:
-                    line = err_line(8 + (lvl - 1), txt)
+                    line = warn_line(4, txt)
                     for _ in range(ERR_REPEAT):
                         send_tel(line)
                 except Exception:  # noqa: BLE001
                     pass
             self.t_sent = now
-        self.level = lvl
-        return pct
+        self.on = on
+        return held
 
 
 class YawHold:
@@ -452,42 +786,51 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
     t0 = t.monotonic()
     while not (enc.ready(STALE_S) and imu.ok(STALE_S)):
         if t.monotonic() - t0 > 3.0:
-            missing = missing_sensors(enc, imu, jmap)
-            print(f'RL start refused: encoder or IMU frames missing ({missing})')
-            report(send_tel, f'refused: no frames {missing}', vbat_of())
+            missing = [x for _, x in missing_list(enc, imu, jmap)]
+            print(f'RL start refused: encoder or IMU frames missing ({" ".join(missing)})')
+            report(send_tel, 'refused: no frames', vbat_of(), missing)
             return
         t.sleep(0.05)
     t0 = t.monotonic()
     while enc.drive_faults() and t.monotonic() - t0 < 1.0:     # heartbeats come every 100 ms
         t.sleep(0.05)
-    faults = enc.drive_faults()
+    faults = [x for _, x in fault_list(enc)]
     if faults:
         print('RL start refused: drive fault ' + ' | '.join(faults))
-        report(send_tel, 'refused: drive fault ' + ' | '.join(faults), vbat_of())
+        report(send_tel, 'refused: drive fault', vbat_of(), faults)
         return
     _, _, ang, _ = imu.snapshot()
     g = rl_io.gravity_from_euler(ang)
     if g[2] > UPRIGHT_GZ:
         print(f'RL start refused: body not upright (gravity {g[0]:.2f} {g[1]:.2f} {g[2]:.2f})')
         report(send_tel, f'refused: body not upright (gz {g[2]:.2f})', vbat_of())
-        return
+        return REFUSED_TILT
 
     iq_nodes = _iq_nodes(jmap) if send_msg is not None else []
     if iq_nodes:
         if _iq_probe(enc, send_msg, iq_nodes[0]):
             print(f'current logging {IQ_LOG}: nodes ' + ' '.join(f'0x{n:03X}' for n in iq_nodes)
-                  + f' every {IQ_EVERY} ticks')
+                  + (f' {IQ_PER_TICK} per tick round robin' if IQ_LOG == 'all' else f' every {IQ_EVERY} ticks'))
         else:
             print(f'current logging off: node 0x{iq_nodes[0]:03X} did not answer Get_Iq (0x014)')
             iq_nodes = []
 
-    log = {k: [] for k in ('t', 'q', 'qd', 'w', 'g', 'acc', 'cmd', 'cmd_raw', 'a', 'tgt', 'comp', 'mode', 'tcmd',
-                           'odo', 'yaw', 'ecmd', 'heat')}
-    heat = HeatWatch(iq_nodes if IQ_LOG == 'knee' else [],
-                     {n: rl_io.JOINT_NAMES[i] for i, n in enumerate(jmap.node)})
-    heat_pct = -1.0
-    if heat.h:
-        print(f'  knee heat warning on: tau {HEAT_TAU:.0f} s, warn {HEAT_I_WARN:.1f} A rms, high {HEAT_I_HIGH:.1f} A rms')
+    log = new_log(('t', 'q', 'qd', 'w', 'g', 'acc', 'cmd', 'cmd_raw', 'a', 'tgt', 'comp', 'mode', 'tcmd',
+                   'odo', 'yaw', 'ecmd', 'heat', 'stall', 'gap', 'gc'))
+    gapw = GapWatch(rl_io.JOINT_NAMES, jmap.node)
+    gap_s = 0.0
+    print(f'  position gap watch: {GAP_S:.0f} s while still, '
+          + ' '.join(f'{k} {GAP_DEG[k]:.0f} deg' for k in ('roll', 'hip', 'knee')))
+    heat = HeatWatch(iq_nodes, {n: rl_io.JOINT_NAMES[i] for i, n in enumerate(jmap.node)})
+    heat_pct = stall_pct = -1.0
+    spd = [0.0] * 12                                # average |joint speed| [rad/s], policy order (stall test)
+    spd_k = min(1.0, tick / STALL_V_TAU)
+    k_iq = 0
+    if heat.nodes:
+        print(f'  current watch on {len(heat.nodes)} drives: heat tau {HEAT_TAU:.0f} s, warn / high [A rms] '
+              + ' '.join(f'{k} {HEAT_I_WARN[k]:.0f}/{HEAT_I_HIGH[k]:.0f}' for k in ('roll', 'hip', 'knee'))
+              + f'; stall tau {STALL_TAU:.0f} s below {STALL_V} rad/s: '
+              + ' '.join(f'{k} {STALL_I[k]:.1f} A' for k in ('roll', 'hip', 'knee')))
     odo = rl_odo.LegOdometry(tick)
     ov = (0.0, 0.0)
     yaw = YawHold(tick)
@@ -498,6 +841,7 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
     base = None
     parts = []
     saver = None
+    lost, lost_now = {}, None                   # failed parts {part: text} and the function that looks again (E2 / E3)
     try:
         # ---- 2 ramp to q = 0, then hold
         if all(n in last_tgt for n in jmap.node):
@@ -541,8 +885,9 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
         mode = 0                                    # 0 walk policy in control, 1 tilt policy, 2 emote policy
         t_calm = 0.0                                # how long the switch condition has held [s]
         bad = 0
+        gc_quiet()
         t_start = t.monotonic()
-        base = t.strftime('rl_log_%Y%m%d_%H%M%S')
+        base = _log_base('rl_log')
         imu.start_record()
         if iq_nodes:
             enc.start_iq_record()
@@ -570,9 +915,10 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
                 reason = 'battery low'
                 break
 
-            faults = enc.drive_faults()
+            faults = fault_list(enc)
             if faults:
-                reason = 'drive fault ' + ' | '.join(faults)
+                reason = 'drive fault'
+                lost, lost_now = dict(faults), lambda: fault_list(enc)
                 break
 
             pos, vel, ts, _ = enc.snapshot()
@@ -580,7 +926,8 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
             stale = any(now - ts[n] > STALE_S for n in enc.nodes) or not imu.ok(STALE_S)
             bad = bad + 1 if stale else 0
             if bad >= STALE_TICKS:
-                reason = 'sensor data missing: ' + missing_sensors(enc, imu, jmap)
+                reason = 'sensor data missing'
+                lost, lost_now = dict(missing_list(enc, imu, jmap)), lambda: missing_list(enc, imu, jmap)
                 break
 
             q, qd = jmap.motor_to_joint(pos, vel)
@@ -668,14 +1015,21 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
             guard_hits.update(hit)
             if _send_q(jmap, send, tgt):
                 n_clamp += 1
-            if iq_nodes and tick_n % IQ_EVERY == 0:
+            if iq_nodes and IQ_LOG == 'all':
+                for _ in range(IQ_PER_TICK):
+                    send_msg(rl_io.iq_request(iq_nodes[k_iq]))
+                    k_iq = (k_iq + 1) % len(iq_nodes)
+            elif iq_nodes and tick_n % IQ_EVERY == 0:
                 for n in iq_nodes:
                     send_msg(rl_io.iq_request(n))
+            spd = [s0 + (abs(v) - s0) * spd_k for s0, v in zip(spd, qd)]
+            if tick_n % TEL_EVERY == 0 and heat.nodes:
+                heat_pct, stall_pct = heat.check(enc, {n: spd[i] for i, n in enumerate(jmap.node)}, send_tel)
             if tick_n % TEL_EVERY == 0:
-                heat_pct = heat.check(enc, send_tel) if heat.h else -1.0
+                gap_s = gapw.check(q, tgt, spd, TEL_EVERY * tick, send_tel)
             if send_tel is not None and tick_n % TEL_EVERY == 0:
                 send_tel(status_line(0, get_bat() if get_bat is not None else None, ov[0], ov[1], vbat_of(),
-                                     heat_pct))
+                                     heat_pct, stall_pct))
             tick_n += 1
             comp = t.monotonic() - tc
             comp_max = max(comp_max, comp)
@@ -699,13 +1053,16 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
                 log['yaw'].append([yaw.e, yaw.corr, yaw.bias])
                 log['ecmd'].append(list(ecmd))
                 log['heat'].append(heat_pct)
+                log['stall'].append(stall_pct)
+                log['gap'].append(gap_s)
+                log['gc'].append(gc_take())
                 # periodic part file: slice the new steps here (cheap), convert and write in a thread
                 if now - t_save >= AUTOSAVE_S and (saver is None or not saver.is_alive()):
                     n = len(log['t'])
                     chunk = {k: v[n_saved:n] for k, v in log.items()}
                     imu_rec, imu_i = imu.rec_slice(imu_i)
                     iq_rec, iq_i = enc.iq_slice(iq_i) if iq_nodes else ([], iq_i)
-                    name = f'{base}_part{len(parts):03d}.npz'
+                    name = f'{base}_part{len(parts):04d}.npz'
                     parts.append(name)
                     saver = threading.Thread(target=_save_part, daemon=True,
                                              args=(name, chunk, imu_rec, iq_rec, part_extra, t_start))
@@ -738,9 +1095,18 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
     except KeyboardInterrupt:
         reason = 'Ctrl+C'
     finally:
-        damp_all()
-        print(f'[{ver}] RL stopped: {reason} -> damping mode')
-        report(send_tel, reason if err_code(reason) else f'stopped: {reason}', vbat_of())
+        damp_all()                                  # first of all: everything below may take its time
+        if lost_now is not None:
+            try:
+                t.sleep(LATE_S)
+                for k, x in lost_now():             # parts found later are added; the IMU line may name more streams
+                    if k == 'IMU' or k not in lost:
+                        lost[k] = x
+            except Exception as e:  # noqa: BLE001
+                print('list of failed parts incomplete:', e)
+        items = list(lost.values())
+        print(f'[{ver}] RL stopped: {reason} {" | ".join(items)} -> damping mode')
+        report(send_tel, reason if err_code(reason) else f'stopped: {reason}', vbat_of(), items)
         imu_log = imu.stop_record(t_start) if t_start is not None else {}
         if iq_nodes and t_start is not None:
             imu_log.update(enc.stop_iq_record(t_start))
@@ -791,7 +1157,7 @@ def run_hold(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_r
     if not iq_ok:
         print('current logging off (no Get_Iq answer): angles only')
 
-    log = {k: [] for k in ('t', 'q', 'qd', 'w', 'g', 'acc')}
+    log = new_log(('t', 'q', 'qd', 'w', 'g', 'acc'))
     reason = 'end'
     t_start = None
     try:
@@ -818,10 +1184,13 @@ def run_hold(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_r
 
         print('holding - load one foot at a time, press the button to stop')
         zero = [0.0] * 12
+        gc_quiet()
         t_start = t.monotonic()
         imu.start_record()
         if iq_ok:
             enc.start_iq_record()
+        psave = PartSaver(_log_base('rl_hold'), enc, imu, iq_ok,
+                          {'nodes_policy': np.asarray(nodes, np.int16)}, t_start)
         t_print = t_start
         t_next = t_start
         k_iq = 0
@@ -857,6 +1226,7 @@ def run_hold(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_r
             log['w'].append(rl_io.body_gyro(gyr))
             log['g'].append(rl_io.gravity_from_euler(ang))
             log['acc'].append([x * 9.80665 for x in rl_io.map_vec(acc)])
+            psave.tick(now, log)
 
             if now - t_print >= PRINT_S:
                 lines = []
@@ -887,9 +1257,9 @@ def run_hold(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_r
             extra.update(enc.stop_iq_record(t_start))
         extra['nodes_policy'] = np.asarray(nodes, np.int16)
         if log['t']:
-            name = t.strftime('rl_hold_%Y%m%d_%H%M%S.npz')
-            np.savez(name, **{k: np.asarray(v, np.float32) for k, v in log.items()}, **extra)
-            print('log saved:', name, f'({len(log["t"])} steps)')
+            name = psave.base + '.npz'
+            if psave.write_full(name, {**{k: np.asarray(v, np.float32) for k, v in log.items()}, **extra}):
+                print('log saved:', name, f'({len(log["t"])} steps)')
 
 
 # ---- chirp test (actuator identification) --------------------------------------------------------------------
@@ -899,7 +1269,20 @@ def run_hold(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_r
 # [s]); the first sweep is for fitting, the second (smaller, other band) for validation.
 CHIRP_AMP = (0.10, 0.20, 0.20)              # rad: roll, hip, knee
 CHIRP_PHASE = (0.0, 0.0, 0.5 * m.pi)        # knee a quarter cycle behind the hip, so hip / knee are separable
-CHIRP_PLAN = ((1.0, 0.1, 2.0, 20.0), (0.6, 0.2, 2.5, 15.0))
+# RL42: third sweep 2 -> 6 Hz at 0.75 x (hip / knee 8.6 deg, peak target speed 5.7 rad/s; walking reaches 10-15) for the
+# swing band of the gait (stride 2.2 Hz, swing harmonics 4-6 Hz). The first two sweeps are unchanged, so they
+# compare directly with the chirp logs of 2026-11-24.
+CHIRP_PLAN = ((1.0, 0.1, 2.0, 20.0), (0.6, 0.2, 2.5, 15.0), (0.75, 2.0, 6.0, 15.0),
+              (0.75, 2.0, 6.0, 15.0), (0.75, 2.0, 6.0, 15.0), (1.5, 2.0, 4.0, 10.0), (0.75, 2.0, 6.0, 15.0))
+# RL44: single-joint sweeps to separate the hip-knee coupling (the sim knee dips to 0.1-0.35 at 2-3.5 Hz in sweep 3
+# where the robot knee holds 0.7-0.9; friction / inertia values do not remove it). Per sweep: amplitude mask
+# (roll, hip, knee) and phase (None = CHIRP_PHASE). Sweeps 1-3 are unchanged (all joints, knee 90 deg behind).
+#   4: knee only, hip / roll targets held at 0        5: hip only, knee / roll held at 0
+#   6: knee only at twice the amplitude (17 deg, 2-4 Hz; peak target speed 7.5 rad/s): amplitude dependence
+#   7: hip and knee in phase (no 90 deg shift), roll held
+CHIRP_MASK = ((1, 1, 1), (1, 1, 1), (1, 1, 1), (0, 0, 1), (0, 1, 0), (0, 0, 1), (0, 1, 1))
+CHIRP_PHASES = (None, None, None, None, None, None, (0.0, 0.0, 0.0))
+assert len(CHIRP_MASK) == len(CHIRP_PLAN) == len(CHIRP_PHASES)
 CHIRP_TAPER = 1.0                           # s, amplitude ramp in / out of each sweep
 CHIRP_GAP = 2.0                             # s, hold q = 0 before / between / after the sweeps
 CHIRP_IQ_PER_TICK = 2                       # Get_Iq requests per tick, round robin over the 12 drives
@@ -921,7 +1304,8 @@ def _chirp_schedule(tick):
             row = []
             for _leg in range(4):
                 for k in range(3):
-                    row.append(a * env * CHIRP_AMP[k] * m.sin(ph - CHIRP_PHASE[k]))
+                    phase = CHIRP_PHASE if CHIRP_PHASES[s] is None else CHIRP_PHASES[s]
+                    row.append(a * env * CHIRP_MASK[s][k] * CHIRP_AMP[k] * m.sin(ph - phase[k]))
             rows.append(row)
             seg.append(s)
         rows += gap
@@ -957,7 +1341,7 @@ def run_chirp(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_
     if not iq_ok:
         print('current logging off (no Get_Iq answer): angles only')
 
-    log = {k: [] for k in ('t', 'q', 'qd', 'tgt', 'clamp', 'age', 'seg', 'w', 'g', 'acc')}
+    log = new_log(('t', 'q', 'qd', 'tgt', 'clamp', 'age', 'seg', 'w', 'g', 'acc'))
     reason = 'end'
     t_start = None
     try:
@@ -983,10 +1367,21 @@ def run_chirp(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_
                 t_next = t.monotonic()
 
         print('sweeping')
+        gc_quiet()
         t_start = t.monotonic()
         imu.start_record()
         if iq_ok:
             enc.start_iq_record()
+        meta = {'nodes_policy': np.asarray(nodes, np.int16),
+                'chirp_amp': np.asarray(CHIRP_AMP, np.float32),
+                'chirp_phase': np.asarray(CHIRP_PHASE, np.float32),
+                'chirp_plan': np.asarray(CHIRP_PLAN, np.float32),
+                'chirp_mask': np.asarray(CHIRP_MASK, np.float32),
+                'chirp_phases': np.asarray([CHIRP_PHASE if p is None else p for p in CHIRP_PHASES], np.float32),
+                'chirp_taper': np.float32(CHIRP_TAPER),
+                'chirp_gap': np.float32(CHIRP_GAP),
+                'tick': np.float32(tick)}
+        psave = PartSaver(_log_base('rl_chirp'), enc, imu, iq_ok, meta, t_start)
         t_print = t_start
         t_next = t_start
         k_iq = 0
@@ -1027,6 +1422,7 @@ def run_chirp(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_
             log['w'].append(rl_io.body_gyro(gyr))
             log['g'].append(rl_io.gravity_from_euler(ang))
             log['acc'].append([x * 9.80665 for x in rl_io.map_vec(acc)])
+            psave.tick(now, log)
             if now - t_print >= PRINT_S:
                 s = seg[i]
                 state = 'hold' if s < 0 else f'sweep {s + 1}/{len(CHIRP_PLAN)}'
@@ -1046,14 +1442,8 @@ def run_chirp(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_
         extra = imu.stop_record(t_start) if t_start is not None else {}
         if iq_ok and t_start is not None:
             extra.update(enc.stop_iq_record(t_start))
-        extra['nodes_policy'] = np.asarray(nodes, np.int16)
-        extra['chirp_amp'] = np.asarray(CHIRP_AMP, np.float32)
-        extra['chirp_phase'] = np.asarray(CHIRP_PHASE, np.float32)
-        extra['chirp_plan'] = np.asarray(CHIRP_PLAN, np.float32)
-        extra['chirp_taper'] = np.float32(CHIRP_TAPER)
-        extra['chirp_gap'] = np.float32(CHIRP_GAP)
-        extra['tick'] = np.float32(tick)
         if log['t']:
-            name = t.strftime('rl_chirp_%Y%m%d_%H%M%S.npz')
-            np.savez(name, **{k: np.asarray(v, np.float32) for k, v in log.items()}, **extra)
-            print('log saved:', name, f'({len(log["t"])} steps)')
+            extra.update(meta)
+            name = psave.base + '.npz'
+            if psave.write_full(name, {**{k: np.asarray(v, np.float32) for k, v in log.items()}, **extra}):
+                print('log saved:', name, f'({len(log["t"])} steps)')

@@ -1,5 +1,7 @@
 # Cheondung training config versions
 
+From v77 on the rows are short: change and result in one or two sentences. In the later rows the third column holds the result.
+
 Each folder is a full copy of `isaaclab_tasks/core/velocity/config/cheondung/`.
 To roll back: copy the folder contents over the live cheondung folder (delete files the old version does not have),
 then resume from the matching checkpoint with `--checkpoint <path to model_XXXX.pt>`.
@@ -79,4 +81,103 @@ then resume from the matching checkpoint with `--checkpoint <path to model_XXXX.
 | v73_s2r11l | S2R11l. Result of k (j + roll cost of i): tracking at 1.0 m/s 0.80, approach angles 65/88/51°, overshoot, swing apex, terrain and push all pass. Only two items are left: tracking at 0.5 m/s 0.94 (criterion 0.95) and FR descent speed at touchdown 0.39 (29600: 0.32). After the apex floor was raised FR comes down fast (h 0.28 → j 0.41 → k 0.39), while the touchdown velocity cost had stayed at the weak value (−0.5). S2R11l = k + touchdown velocity cost doubled (−1.0). 1000 it from 29600. | Tracking 0.97/0.75/0.96; approach angle, overshoot, swing apex, terrain and push all pass. Left: FR descent speed 0.42 (29600: 0.32). Best variant so far | – |
 | v74_s2r11m | S2R11m. Result of l (k + doubled touchdown velocity cost): tracking 0.97/0.75/0.96, approach angle, overshoot, swing apex, terrain and push all pass. Only the FR descent speed of 0.42 (29600: 0.32) is left. Doubling the cost did not lower the descent speed (k 0.35/0.39/0.34/0.28 → l 0.38/0.42/0.38/0.34). The cost is the sum of descent² and backward drag speed², and the drag part is already small. S2R11m = l + cost shifted towards the descent (weight −2.0, back_weight 0.25 → the descent term is 2 × l and 4 × k, the drag term equals k). 1000 it from 29600. | Descent speed passes on all legs (0.33/0.26/0.38/0.30), but the backward drag returns on FL and RR (approach angle 126/131°, overshoot 11.9/10.1 mm), FR swing apex 37 mm, tracking at 1.0 m/s 0.74 → v75 | – |
 | v75_s2r11n | S2R11n. Result of m (cost shifted to the descent): the descent speed at touchdown passes on all legs (0.33/0.26/0.38/0.30), but the backward drag returns on FL and RR (approach angle 126/131°, overshoot 11.9/10.1 mm), FR swing apex 37 mm, tracking at 1.0 m/s 0.74. Repeating the l and m evaluations with seeds 1 and 2 shows a small spread: descent speed ±0.02 m/s, approach angle ±10°, overshoot ±1 mm, swing apex ±1.5 mm (only the tracking at 1.0 m/s varies by ±0.04) → the differences between variants are real. S2R11n = the descent term of m + the drag term of l (weight −2.0, back_weight 0.5). 1000 it from 29600. | Tracking 0.96/0.75/0.99, terrain all pass; fails approach angle (127/130/128/119°), overshoot on FR and RL, swing apex on FR and RL. Raising the first-contact descent weight lowers the descent speed but breaks the landing shape → change the form of the cost (v76) | – |
-| v76_s2r11o | S2R11o = S2R11l + a new dense reward swing_descent_near_ground: cost on the downward foot speed² of a swing foot while it is within a 3 cm band above the height of its last contact (weight −1.0), instead of raising the first-contact cost further. 1000 it from 29600. Task Isaac-Velocity-Rough-StudentS2R11o-Cheondung, runner cheondung_student_s2r11o. (rewards.py, teacher_student_env_cfg.py, __init__.py, agents/rsl_rl_ppo_cfg.py) | training | – |
+| v76_s2r11o | S2R11o = S2R11l + a new dense reward swing_descent_near_ground: cost on the downward foot speed² of a swing foot while it is within a 3 cm band above the height of its last contact (weight −1.0), instead of raising the first-contact cost further. 1000 it from 29600. Task Isaac-Velocity-Rough-StudentS2R11o-Cheondung, runner cheondung_student_s2r11o. (rewards.py, teacher_student_env_cfg.py, __init__.py, agents/rsl_rl_ppo_cfg.py) | Stopped after 900 it: descent speed down on all legs (0.35/0.34/0.34/0.32), tracking, terrain and push pass; the backward drag is back on FR and RL (136/137°) → v77 | – |
+| v77_s2r11p | S2R11p = o + a cost on the backward foot speed² in the same 3 cm band (back_weight 1.0). 1000 it from 29600. | Backward drag gone on FL, RL, RR; FR still 125° and 10 mm overshoot; descent speed up again | – |
+| v78_s2r11q | S2R11q = p with the band weight doubled (−2.0). | Descent speed lower (0.38/0.33/0.35/0.34), RL apex back to 41 mm; backward drag partly back on all legs, 0.93 at 0.5 m/s | – |
+| v79_s2r11r | S2R11r = q with the backward part doubled (back_weight 2.0). | Backward drag solved (approach angle 106/97/99/69°), tracking 0.96/0.77/0.95, terrain and push pass. Base of the long run → policy 31600 | – |
+| v80_s2r11s | S2R11s = r with the band 0.03 → 0.04 m. | Worse than r: backward drag back on FL and FR, swing lower → band stays 0.03 m | – |
+| v81_s2r11t | S2R11t = r with the swing apex floor 0.035 → 0.040 m. | No variant better than k / l | – |
+| v82_s2r11uv | S2R11u = r + left-right mirror loss on the actor (symmetry.py). S2R11v = u + a curriculum that raises the landing weights ×1 → ×3 while tracking holds. Reason: repeating r with another seed changed the result, so 1000 it comparisons of one seed are at noise level. | Training length rule from here on: watch the trend, up to about 4000 it per run | – |
+| v83_pi_rl34 | Pi RL34: the start check also waits for the three IMU streams; 3 s beep before homing. | On the robot | – |
+| v84_holes1 | Holes1: terrain with holes for the camera-stage teacher. | Not trained | – |
+| v85_cam1 | Camera-stage teacher Cam1 from 31600: fine height scan, tiles with holes, ledges up and down. | Walking kept; ledge up stuck at about 13 cm | – |
+| v86_cam1b | Cam1b: the ledge tiles get the same allowances as stairs. | – | – |
+| v87_pi_rl35_31600 | Pi RL35: walking policy S2R11r 31600. | First run on the robot: steps in place at zero command, spreads the hip-roll joints when fast → taken back | – |
+| v88_pi_rl36_back_29600 | Pi RL36: back to S2R9b 29600. | On the robot | – |
+| v89_pi_rl37_term_cmd | Pi RL37: commands from a terminal on the Pi (UDP on the loopback address, cmd_term.py). Same limits as the controller; the controller wins when it is moved. | – | – |
+| v90_fix1 | Fix1: cost on lifted feet and joint speed while standing, cost on hip-roll splay when fast. | Failed: the policy escaped the cost by turning on the spot | – |
+| v91_fix1b | Fix1b: the standing cost applies whenever the command is zero. | Stepping in place solved (21 → 2 % of the time) | – |
+| v92_fix1c | Fix1c: roll cost on all four roll modes at speed. Extended later (v94). | Policy 34100: hip-roll angle p99 at 1.0 m/s 27 → 16° | – |
+| v93_jetson_rate_test | Depth pipeline: rate and load test options. | 30 Hz and a 10 × larger encoder run without power alarms; the link runs at 20 Hz from here on | – |
+| v94_fix1c_33597 | Fix1c continued. | 34100 | – |
+| v95_cam2 | Cam2: camera-stage teacher on the Fix1c rewards. | – | – |
+| v96_cam2b | Cam2b: ledge climbing reward × 4. | 2499 climbs to about 13 cm, but walks the tiles the same with a blinded scan → not usable as a teacher | – |
+| v97_depth1 | Depth1: CNN + GRU encoder that predicts the height scan from two depth images (cheondung_depth_distill.py). | Paused with Cam2b | – |
+| v98_depth1_eval | Evaluation with the predicted scan and with a blinded scan as baseline. | – | – |
+| v99_cam3 | Cam3: denser and larger holes, hole cost × 5. | Stopped at 4400, not evaluated; camera line paused | – |
+| v100_rl38_fix1c_34100 | Pi RL38: Fix1c 34100. | One run: touchdown 0.60–0.80 m/s on the robot against 0.28–0.42 in simulation → taken back | – |
+| v101_fix2 | Fix2: landing weights raised step by step. | Stopped after 140 it; the sim-to-real gap comes first | – |
+| v102_rl39_back_29600 | Pi RL39: back to 29600. | On the robot | – |
+| v103_touchdown_gap | Landing is judged by the descent speed from position differences (gapdiag.py). Fix2b = Fix2 + touchdown_impact + swing_target_rate. | Rejected: small and unsteady gain, slow walking got worse | – |
+| v104_rl40_remote_stop_home | Controller v54 and Pi RL40: stop and homing buttons. | On the robot | – |
+| v105_rl41_chirp_mode | Pi RL41: chirp mode, repeat of the test of 11-24. | Logs taken | – |
+| v106_rl42_chirp_fast | Pi RL42: third sweep 2–6 Hz. | Logs taken | – |
+| v107_rl43_back_to_walk | Pi RL43: walking mode. | On the robot | – |
+| v108_rl44_chirp_single_joint | Pi RL44: chirp of single joints (knee only, hip only, both in phase). | The hip does not move when only the knee is driven; in the simulation it did | – |
+| v109_rotor_coupling | Actuator model: cross inertia of the knee rotor between hip and knee (option rotor_coupling). | The simulation follows the robot in all single-joint sweeps; speed, apex and stride of the closed loop move to the robot's values | – |
+| v110_rl45_back_to_walk | Pi RL45: walking mode. | On the robot | – |
+| v111_ctrl_v55_stop_dbl_home_gate | Controller v55: stop by two taps, homing only when stopped. Pi RL46: phase line. | – | – |
+| v112_encoder_lag | Actuator model: encoder reading lag, motor-side joint speed, lower hip-roll friction. Evaluation model M5 = all corrections. | Used by all evaluations from here on | – |
+| v113_fix3_new_model_training | Fix3 = Fix1c rewards on the corrected model, 2000 it from 34100. | 36099: base of the next runs | – |
+| v114_rtemp_probe | Read-only probe: can the winding temperature be computed from the winding resistance? | No: this drive firmware does not send the bus current over CAN | – |
+| v115_rl47_buzzer_off_on_exit | Pi RL47: buzzer off when the program ends. | Works on the robot | – |
+| v116_rl48_log_5s_powercut_safe | Pi RL48: the log is saved every 5 s and survives a power cut. | Tested on the Pi without motors | – |
+| v117_rl49_current_watch_all_stall | Pi RL49 and controller v56: current of all 12 motors is watched, with separate estimates for moving load and for holding still. Reason: a hip-roll motor burnt while the robot stood for half an hour. | Thresholds are first guesses | – |
+| v118_rl50_gap_time_warning | Pi RL50 and controller v57: warning when a joint stands still away from its target for 20 s. | – | – |
+| v119_rl51_gap_timer_cap | Pi RL51: that warning ends 2.5 s after the joint is free. | – | – |
+| v120_m5_stress_eval_tasks | Seven stress evaluations (slippery floor, load, centre of mass, delay, low battery, all together). | – | – |
+| v121_fix4_stand_roll_hold | Fix4 = Fix3 + cost on the hip-roll current while standing + wider ranges. | Stopped at 1194 it | – |
+| v122_fix4b_roll_hold_x5 | Fix4b: that cost × 5. | Not adopted: falls on stairs down 2 → 10 % | – |
+| v123_fix4c_roll_hold_only | Fix4c = Fix3 + that cost only. | Not adopted: roll splay 5.6 → 1.8°, but falls on 9–12 cm stairs down 13 → 42 % | – |
+| v124_fix5_stairs_down_curriculum | Fix5 = Fix3 + easier promotion to high stairs down. | Not adopted: forward falls 13 → 55 % | – |
+| v125_fix6_pair_air_gap | Fix6 = Fix5 + cost on both front (or rear) feet in the air. | Not adopted. Cause found: the descent cost charged the foot for the whole way down a step | – |
+| v126_fix7_descent_band_below | Fix7 = Fix5 + that cost limited to 3 cm below the lift-off height. | 38000: falls on stairs down 15/9/11 → 10/3/2 % (forward / backward / sideways), roll splay kept | – |
+| v127_h30_imu_reader | Reader for the new USB IMU (Wheeltec / Yesense H30). | Written before the sensor arrived | – |
+| v128_policy_fix7_38000 | Fix7 38000 exported for the Pi. | See v170 | – |
+| v129_bat_ina228_gauge | Battery gauge code for an INA228 current sensor. | Written from the data sheet; no hardware yet | – |
+| v130_stairs1_student | Separate stairs policy (Stairs1), blind; soft-landing and roll terms removed. | Better inside the old range; limit stays at about 12 cm up, 12–14 cm down | – |
+| v131_stairs_eval_task | Evaluation task with tall stairs (4–20 cm up, 4–25 cm down). | – | – |
+| v132_stairs_teacher1 | StairsT1 = Stairs1 + height scan + single ledges. | Stairs 12 cm, single ledge 15 cm; the scan is hardly used | – |
+| v133_stairs_teacher2 | StairsT2: rewards for feet on top and for raising the front end. | Single ledge 19–20 cm | – |
+| v134_stairs_teacher3 | StairsT3: the body may touch an edge while climbing. | Reach unchanged; the scan is clearly used going up | – |
+| v135_jump1 | High-step-up line, goal: continuous 25 cm stairs on a 0.31 m tread. Jump1: steps 10–28 cm, softer motion costs, landing force cost. | Ledge up to 24 cm; the motion is a rear-up, not a jump; many backward tip-overs | – |
+| v136_jump2 | Jump2 = Jump1 + tip-over cost + pitch limit. | Tip-overs on stairs 60 → 38 %, 60 % clear a 20 cm step | – |
+| v137_h30_vendor_docs | H30 reader checked against the manufacturer's documents. | – | – |
+| v138_h30_upside_down | H30 on the Pi, lying still. | 200 Hz, no errors; 10 min drift roll / pitch 0.01°, yaw −0.10° | – |
+| v139_rl52_log_blocks_gc | Pi RL52: log in numpy blocks, no full garbage collection while running. Reason: the longest control step grew with the run time (60 ms after 2 min, 1.0–1.3 s after 36–45 min). | Longest step 20.8 ms in the first walk with this code | – |
+| v140_h30_mount_upright | H30 mounting: label up. | – | – |
+| v141_xdrive_0x019_reflash | Hip-roll drive 0x19 did not answer: part of its firmware flash was zeroed. Firmware and settings written again. | Runs without errors | – |
+| v142_xdrive_protect | Brown-out reset and write protection of the firmware on the four hip-roll drives ([motor driver notes](../hardware/motor_driver/README.md)). | Verified by read-back | – |
+| v143_jump3_tread_zones | Jump3 = Jump2 + zones with 0.40 / 0.50 m treads. | Not adopted: no gain on 0.31 m | – |
+| v144_down1_config | Stairs-down line. Down1 = StairsT3 with down tiles and a landing force cost. | Single ledge down to 23 cm clean, stairs only to 12–14 cm | – |
+| v145_jump4 | Jump4 = Jump2 + body contact allowed for longer. | A little better up to 20 cm; wall at 21 cm | – |
+| v146_down2 | Down2 = Down1 + costs on nose dive and falls. | Not adopted: no tip-overs, but it refuses steps above 15 cm | – |
+| v147_down3 | Down3 = Down1 + pay for every lower step a foot reaches + fall and nose-down costs. | **Adopted, 9995**: 20 of 20 go down 4 or more steps in a row up to 23.9 cm, no tip-overs up to 19.8 cm, 2 of 20 above; impact load is higher | – |
+| v148_jump5 | Jump5 = Jump4 + higher tip-over cost + sideways lean cost. | Tip-overs about halved at 16–20 cm, climb kept | – |
+| v149_warn_w | Pi RL53 and controller v58: warnings that do not stop the robot are W, not E. | – | – |
+| v150_warn_w1 | Warnings numbered from 1 (W1–W5), controller v59. | – | – |
+| v151_rl54_e5_retry | Pi RL54: after a start refused for the tilt the policy can be started again without homing (phase 3). | On the robot since 12-21 | – |
+| v152_rl54_e2_e3_list | RL54: E2, E3 and refused starts name every failing part. | – | – |
+| v153_h30_steps | Guided hand tests for the H30 (imu_h30_steps.py). | Self-test passes | – |
+| v154_rl54_e5_split | RL54: E5 = tilt, E6 = no sensor frames, E7 = start check, E8 = scan after homing. | – | – |
+| v155_v60_stop_e6 | Controller: stop is grey only where the robot cannot hear it. | – | – |
+| v156_v61_new_ui | Controller v61: new screen; controls work only while the policy runs. | Released 12-20 | – |
+| v157_jump6 | Jump6 = Jump5 + nose-up cost. | Not adopted | – |
+| v158_jump7 | Jump7 = Jump5 with the action clip 5 → 9. | Not adopted | – |
+| v159_urdf_mass1220 | URDF with weighed legs (1.575 kg each) and carbon rods, as separate files. | – | – |
+| v160_mass_check_print | Evaluation of the old and the new masses. | Walking, terrain, push and chirp practically unchanged | – |
+| v161_mass1220_default | The weighed masses become the default of all tasks. | Climbing slightly better. Jump8 (Jump5 repeated on them): not adopted | – |
+| v162_jump9 | Jump9 = Jump5 + less tracking reward while stuck + longer horizon (γ 0.996). | Not adopted | – |
+| v163_jump10 | Jump10 = Jump5 with less exploration noise (std 2.0 → 0.7). | **Adopted**: 4 or more steps in a row 45 → 54 % (all heights), 25 cm 0 → 3 %. Continued as Jump10b (17991): same level, candidate now | – |
+| v164_v62_beep | Controller v62: sound and vibration on warnings and errors. | Released 12-21 | – |
+| v165_jump11 | Jump11 = Jump10 with the action clip 9. | Not adopted (55 → 40 %) | – |
+| v166_roll_ids_back | RL54 and controller v63: hip-roll motors are back in their old mounting (0x018 RL, 0x019 RR, 0x020 FL, 0x021 FR). | On the robot | – |
+| v167_h30_mount_yaw90 | H30 mounting matrix: turned 90° about the vertical axis. | Tilt test signs right | – |
+| v168_rl55_h30 | Pi RL55: the H30 over USB replaces the MW-AHRS on CAN. | Walked with 29600; longest control step 20.8 ms | – |
+| v169_rl56_send_retry | Pi RL56: a full CAN send queue is retried for 0.1 s instead of ending the program. | – | – |
+| v170_rl57_fix7_38000 | Pi RL57: walking policy Fix7 38000. | Walked on asphalt: 0.62 of the commanded speed (leg odometry), more pitching, higher hip-roll currents than 29600 | – |
+| v171_rl58_back_29600 | Pi RL58: back to S2R9b 29600. | **On the robot now** | – |
+| v172_v64_gap_ok | Controller v64: green bar when a position gap warning is over. | Released 12-22 | – |
+| v173_v65_stall_ok | Controller v65: the same for the stall warning. | Released 12-22 | – |
+| v174_simlog_cmd_replay | cheondung_sim_log.py replays the commands of a robot log. | – | – |
+| v175_flat1 | Flat1: flat-ground policy from 29600 on the corrected model; no stairs, speed shortfall cost, body height cost × 3. | 32199, simulation only: true speed at command 0.5 / 1.0 m/s 0.37 / 0.57 → 0.48 / 0.93 m/s, slower touchdown. Not walked on the robot yet | – |

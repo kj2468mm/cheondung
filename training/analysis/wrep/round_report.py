@@ -18,6 +18,22 @@ def tracking(tag):
         out.append(np.mean(v[..., 0][held]) / np.mean(cmd[..., 0][held]))
     return out
 
+def stand_roll(tag):
+    """Standing at a zero command after walking: % of time with a foot in the air (>= 1 s into the stop, and
+    >= 3 s where the log has such a long stop) and joint speed rms; |roll| p99 [deg] of the worst leg at
+    0.45-0.70 and 0.9-1.05 m/s forward. Added 2026-12-10 (31600 stepped in place and splayed on the robot)."""
+    d = np.load(f'{D}/sim_log_{tag}_r.npz'); cmd, q, qd, ct = d['cmd'], d['q'], d['qd'], d['contact']; T, N = cmd.shape[:2]
+    zero = np.abs(cmd).max(axis=2) < 0.02; age = np.zeros((T, N), int)
+    for k in range(1, T): age[k] = np.where(zero[k], age[k - 1] + 1, 0)
+    moved = np.maximum.accumulate(~zero, axis=0); out = []
+    for n in (50, 150):
+        mk = (age >= n) & moved
+        out += [100 * (ct[mk].sum(axis=1) < 4).mean(), np.sqrt((qd[mk] ** 2).mean())] if mk.sum() > 50 else [float('nan')] * 2
+    for lo, hi in ((0.45, 0.70), (0.9, 1.05)):
+        mk = (cmd[..., 0] >= lo) & (cmd[..., 0] < hi) & (np.abs(cmd[..., 1]) < 0.1) & (np.abs(cmd[..., 2]) < 0.2)
+        out.append(np.percentile(np.abs(np.degrees(q[mk][:, [0, 3, 6, 9]])), 99, axis=0).max())
+    return out
+
 def terrain(tag):
     res = {}
     for suf in ('', '_p'):
@@ -36,6 +52,10 @@ if __name__ == '__main__':
     print(F.line('ROBOT', r))
     for name, s, tr, tm, t8 in rows:
         print(F.line(name[:14], s, r) + f" | v/cmd {tr[0]:.2f}/{tr[1]:.2f}/{tr[2]:.2f}")
+    print('standing after walking: foot in the air % / joint speed rms, >= 1 s into the stop | same >= 3 s in | |roll| p99 deg worst leg at 0.45-0.70 | at 0.9-1.05')
+    for name, s, tr, tm, t8 in rows:
+        sl = dict(a.split('=') for a in sys.argv[1:])[name].split(':')[0]; x = stand_roll(sl)
+        print(f'{name[:14]:14s} {x[0]:3.0f} % / {x[1]:.2f} | {x[2]:3.0f} % / {x[3]:.2f} | {x[4]:4.1f} | {x[5]:4.1f}')
     keys = ['flat fwd', 'flat back', 'flat side', 'stairs_up fwd', 'stairs_down fwd', 'slope_up fwd', 'push flat fwd', 'push flat back']
     print('terrain (matched env) ratio/fell%: ' + ' | '.join(keys))
     for name, s, tr, tm, t8 in rows:

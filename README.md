@@ -31,7 +31,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 | Motors | hip-pitch, knee: DJI 6010 130KV ×8; hip-roll: 5010 360KV ×4 |
 | Reduction | hip-pitch 20:1 (planetary 5:1 + belt 4:1), knee 16:1 (cycloid), hip-roll 36:1 (cycloid 18:1 + belt 2:1) |
 | Motor drivers | Makerbase (MKS) XDrive Mini ×12 (firmware based on ODrive 0.5.1), CAN 250 kbit/s |
-| IMU | MW-AHRS, CAN 500 kbit/s |
+| IMU | Wheeltec / Yesense H30, USB, 200 Hz |
 | Control computer | Raspberry Pi 4B + Waveshare 2-CH CAN HAT+ (policy at 50 Hz) |
 | Perception computer | Jetson Nano 4 GB + Intel RealSense D415 and D405 (depth, in preparation) |
 | Remote control | web page on a phone (Web Bluetooth) → ESP32-C3 bridge → UART → Pi |
@@ -48,6 +48,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 - Photo of the wiring and component placement inside the body: [`media/cheondung_internal_wiring.jpg`](media/cheondung_internal_wiring.jpg).
 - The Pi is powered through the CAN HAT from battery voltage; a 5 V buck converter feeds the Jetson and the Ethernet splitter. The router is for development only. Details of every link: [`hardware/README.md`](hardware/README.md).
 - The Jetson reduces two depth images to 32 numbers and sends them to the Pi. Today only the link and the inference path exist; the walking policy does not use these values yet.
+- The wiring photo was taken before the IMU was changed (December 2026).
 
 ## Folders
 
@@ -60,6 +61,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 | [`robot/bridge_esp32/`](robot/bridge_esp32) | Bluetooth ↔ UART bridge (XIAO ESP32-C3, MicroPython) |
 | [`robot/jetson/`](robot/jetson) | Depth camera pipeline (capture → preprocessing → TensorRT → send to the Pi), service files |
 | [`robot/pi_tools/`](robot/pi_tools) | Check and test scripts for the Pi |
+| [`robot/drive_tools/`](robot/drive_tools) | PC scripts for one motor driver on USB (state, settings, firmware protection) |
 | [`training/isaaclab_cheondung/`](training/isaaclab_cheondung) | Isaac Lab task (environments, rewards, actuator model, terrain, curriculum) |
 | [`training/isaaclab_scripts/`](training/isaaclab_scripts) | Evaluation, export and job queue scripts |
 | [`training/analysis/`](training/analysis) | Robot log analysis, simulation–robot comparison, result tables |
@@ -72,6 +74,18 @@ The controller web page lives in its own repository: [kj2468mm/quad-ctrl](https:
 1. **Actuator model.** The joints of the real robot were driven with chirp signals and the simulation was fitted to those logs (friction, delay, backlash, rotor inertia). See [`docs/cheondung_actuator_fit_log.local_copy.md`](docs/cheondung_actuator_fit_log.local_copy.md).
 2. **Teacher–student.** A teacher that sees the terrain is trained first and then distilled into a student that uses proprioception only.
 3. **Rounds against robot logs (S2R rounds).** Walking logs from the robot are compared with simulation replays by touchdown speed, approach angle, swing height and speed tracking. Whatever differs goes back into the rewards and the randomization, and the policy is trained again. The changes of each round are listed in [`docs/version_history.md`](docs/version_history.md).
+
+4. **Separate policies.** One policy for everything did not work: softness on flat ground and climbing ability pulled against each other. The plan is now four policies — normal walking, low stairs, high steps up, steps down.
+
+## Where it stands (2026-12-22)
+
+| Policy | State |
+|---|---|
+| Normal walking | S2R9b 29600 is on the robot. Fix7 38000 was better in simulation but worse on the robot. Flat1 32199 is trained, not walked on the robot yet |
+| Low stairs | reaches about 12 cm stairs and 18–20 cm single ledges (simulation) |
+| High steps up | goal: continuous 25 cm stairs on a 0.31 m tread. Not reached; most robots climb 20 cm steps, the limit is about 23 cm (simulation) |
+| Steps down | goes down continuous stairs up to about 24 cm, no tip-overs up to 20 cm (simulation) |
+| Depth cameras | the link runs; the training of the camera policy is paused |
 
 ## How to use
 

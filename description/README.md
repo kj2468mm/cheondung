@@ -1,6 +1,8 @@
 # cheondung_description
 
 - `urdf/cheondung.urdf` : 29 links, 12 actuated joints (`*_roll_joint`, `*_hip_joint`, `*_knee_joint`), 16 mimic joints.
+- `urdf/cheondung_mass1220.urdf` : the same robot with weighed leg masses (2026-12-20): 1.575 kg per leg, body 4.80 kg, 11.1 kg in total, knee rods in carbon. Only masses and inertias differ. The training uses this file. The split of the leg mass between the links is an estimate.
+- `urdf/cheondung_terrain.urdf`, `urdf/cheondung_terrain_mass1220.urdf` : versions for the terrain tasks (cylinders for the leg collision).
 - `meshes/*.stl` : visual meshes in link frames, meters.
 - `config/actuators.yaml` : gear ratios, armature, knee coupling, placeholder limits.
 
