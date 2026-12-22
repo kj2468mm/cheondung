@@ -1,11 +1,11 @@
-CTRL_VER = 'RL58'          # RL-only controller: homing + stand-up, then RUN_MODE
+CTRL_VER = 'RL64'          # RL-only controller: homing + stand-up, then RUN_MODE
 RUN_MODE = 'rl'         # 'check': passive sensor / mapping check (nothing is sent after stand-up)
                           # 'rl'   : policy walking (rl_ctrl.py), stop with the button -> damping mode
                           # 'hold' : static test, hold the default pose and log angles + all drive currents
                           #          (robot lifted, feet free; rl_ctrl.run_hold), stop with the button
                           # 'chirp': actuator identification sweep on all joints, ends by itself
                           #          (robot lifted, feet free; rl_ctrl.run_chirp), button = stop
-POLICY_FILE = 'policy_s2r9b_29600.npz'   # in the same folder as this file (S2R9b2 29600). RL58 (2026-12-22, KJ: "29600 is better"): back from Fix7 38000 (RL57: slower than commanded, more pitching, higher roll currents on the robot)
+POLICY_FILE = 'policy_flat1_32199.npz'   # in the same folder as this file (Flat1 32199). RL59 (2026-12-22, KJ): flat-ground policy, first robot test; back = policy_s2r9b_29600.npz (RL58)
 TILT_POLICY_FILE = 'policy_tilt_ty1_7300.npz'   # tilt mode (controller m = 1); missing file -> tilt mode stands still
 # emote policies (RL23, controller a = 2 wave / 3 bow / 4 sit held); a missing file -> that emote does nothing
 EMOTE_FILES = {'bow': 'policy_emote_bow_e2_5000.npz',    # E2 multi-emote policy, used for the bow only (4.4 deg RMS)
@@ -34,12 +34,13 @@ fuc_out = 24
 buz_pin = 12
 
 
+import json
 import queue
 import signal
 import threading
 import RPi.GPIO as GPIO
 GPIO.setmode(GPIO.BCM)
-GPIO.setup(fuc_in, GPIO.IN)
+GPIO.setup(fuc_in, GPIO.IN, pull_up_down=GPIO.PUD_UP)   # RL62: pressed = low; a loose wire must not float
 GPIO.setup(fuc_out, GPIO.OUT) #can crash with 19
 
 import can
@@ -139,6 +140,30 @@ if RUN_MODE == 'rl':
 # with imu_h30_steps.py tilt) instead of the MW-AHRS on can0. Same interface; no frames -> start refused (E6).
 import rl_imu_h30
 imu = rl_imu_h30.H30Reader()
+
+# RL64 (2026-12-23, KJ): battery gauge = current sensor on I2C1 (rl_bat_ina228.py). Charge % (0 = 20.5 V) and minutes left go
+# to the controller, voltage / current / used mAh / % into the walking log. Without the sensor everything works as before.
+import rl_bat_ina228
+bat = rl_bat_ina228.BatMeter()
+
+
+def start_gauge():
+    try:
+        # I2C1 is off in config.txt (the face display would need its pins for SPI3): switched on here for this boot
+        if not os.path.exists('/dev/i2c-1') and not os.path.exists('/dev/spidev3.0'):
+            os.system('sudo dtparam i2c_arm=on')
+            for _ in range(20):
+                if os.access('/dev/i2c-1', os.R_OK | os.W_OK):
+                    break
+                t.sleep(0.1)
+        ok = bat.start()
+        print('battery gauge:', f'{bat.dev.name} at i2c-{bat.where[0]} 0x{bat.where[1]:02X}, {rl_bat_ina228.FIT_TEXT}' if ok
+              else 'no sensor found, voltage from the drives only')
+    except Exception as e:  # noqa: BLE001
+        print('battery gauge off:', e)
+
+
+start_gauge()
 
 CMD_ZERO = {'m': 0, 'vx': 0, 'vz': 0, 'vr': 0,
        'tr': 0, 'tp': 0, 'ty': 0, 'a': 0, 'h': 0}
@@ -257,10 +282,10 @@ def remote_buttons(d):
         send_err(5, 'homing refused: stop first', every=2.0, repeat=1, kind='W')   # the robot keeps going
 
 
-def _damp_direct():
-    # damping mode on all 12 drives, sent directly (usable before the send queue exists)
+def _damp_direct(nodes=None):
+    # damping mode on all 12 drives (or only on nodes), sent directly (usable before the send queue exists)
     for _ in range(2):
-        for n in idl + sidl:
+        for n in idl + sidl if nodes is None else nodes:
             try:
                 can1.send(can.Message(arbitration_id=((n << 5) | 0x00D),
                                       data=list(struct.pack('<ff', 0.0, 0.0)), is_extended_id=False))
@@ -275,6 +300,7 @@ def restart_self():
     # replace this process by a fresh run of the same program (start-up check, beep, homing)
     print('restart for homing (controller)')
     sys.stdout.flush()
+    bat.stop()                                  # RL64: keep the charge count
     try:
         fuc_BUZ_off()
     except Exception:  # noqa: BLE001
@@ -522,6 +548,59 @@ def node_check(node, need_closed=False):
     return True, 'ok'
 
 
+# RL63 (2026-12-22): the front hip belts had skipped (0x016 by 6 teeth = 41.7 deg) between two homings and nothing said so.
+# The drives count on from homing to homing while they have power, so the end stops must read the same again. Every leg
+# homing is compared with the previous one of the same power-on (boot id of the Pi): W6 for each joint that moved by
+# HOME_MOVED_DEG or more, resent while the program waits for the confirm press. The new homing itself is used as before.
+# A skipped belt and a leg that was blocked in one of the two homings look the same here.
+HOME_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'home_last.json')
+HOME_MOVED_DEG = 4.0            # deg at the joint; one hip belt tooth = 6.9 deg, normal scatter up to ~1.5 deg
+HOME_DEG = (18.0, 22.5) * 4 + (10.0,) * 4             # joint degrees per motor turn: hip, knee x 4, roll x 4
+HOME_NAME = ('RL_hip', 'RL_knee', 'RR_hip', 'RR_knee', 'FL_hip', 'FL_knee', 'FR_hip', 'FR_knee',
+             'RL_roll', 'RR_roll', 'FL_roll', 'FR_roll')
+HOME_WARN_S = 8.0               # s between two rounds of W6 lines
+
+
+def home_moved(homes):
+    """[(index, deg)] of the joints whose homing result moved since the last homing of this power-on; stores the new one.
+    Never raises: a broken or missing file only means that there is nothing to compare with."""
+    moved, last = [], None
+    try:
+        with open('/proc/sys/kernel/random/boot_id') as f:
+            boot = f.read().strip()
+    except OSError:
+        boot = ''
+    try:
+        with open(HOME_FILE) as f:
+            d = json.load(f)
+        if boot and d['boot'] == boot and len(d['home']) == len(homes):
+            last = [float(x) for x in d['home']]
+    except Exception:  # noqa: BLE001
+        last = None
+    if last is None:
+        print('homing check: no earlier homing of this power-on')
+    else:
+        diff = [(h - o) * k for h, o, k in zip(homes, last, HOME_DEG)]
+        print('homing check [deg]:', ' '.join(f'{n} {x:+.1f}' for n, x in zip(HOME_NAME, diff)))
+        moved = [(i, abs(x)) for i, x in enumerate(diff) if abs(x) >= HOME_MOVED_DEG]
+        if len(moved) > 8:
+            print('homing check: nearly all joints moved = the drives were switched off in between, not compared')
+            moved = []
+    try:
+        with open(HOME_FILE + '.tmp', 'w') as f:
+            json.dump({'boot': boot, 'home': [float(h) for h in homes], 'time': t.strftime('%Y-%m-%d %H:%M:%S')}, f)
+        os.replace(HOME_FILE + '.tmp', HOME_FILE)
+    except OSError as e:
+        print('homing check: file not written', e)
+    return moved
+
+
+def warn_moved(moved):
+    for i, x in moved:
+        n = (idl + sidl)[i]
+        send_err(6, f'end stop moved 0x{n:03X} {HOME_NAME[i]} {x:.1f} deg', kind='W', repeat=2)
+
+
 def scan_after_homing():
     # one error scan over all 12 nodes before the legs extend.
     # any error -> beep like the start-up check and stop here (homing must be redone)
@@ -657,6 +736,13 @@ idl = [0x010,0x011,0x012,0x013,0x014,0x015,0x016,0x017]
 sidl = [0x018,0x019,0x020,0x021]
 tgl = 0
 
+# RL60 (2026-12-22, KJ: thigh and knee start in damping mode): the 8 hip / knee drives do not hold their position from
+# the program start until the leg homing; they only resist motion. vel_stop() at the start of the leg homing reads the
+# position of that moment and switches them back to position control (as after a stop + homing from the controller).
+# Sent here for the drives that are already up and again after the start check, when all 12 answer.
+_damp_direct(idl)
+print('hip / knee drives in damping mode until the leg homing')
+
 
 
 
@@ -704,6 +790,7 @@ while True:
     start_err = True
     t.sleep(0.1)
 print('start check ok: 12 drives, imu', dict(imu.cnt))
+_damp_direct(idl)         # RL60: also the drives that came up during the check
 if start_err:
     send_err(0, 'actuator check ok')          # replaces the red banner on the controller
 #t.sleep(3)
@@ -716,14 +803,34 @@ fuc_BUZ_off()
 threading.Thread(target=uart_thread, daemon=True).start()
 
 
+JETSON_ADDR = ('10.0.0.2', 5611)
+
+
 def phase_thread():
     # RL46: program phase to the controller twice a second, <P,n*CS>: 0 start-up (check, homing, stand-up),
     # 1 running (RUN_MODE), 2 stopped (damping, waiting for the homing button), 3 ready (RL54: start refused for the
     # tilt; the legs hold the robot, waiting for a new start or the stop). The controller page (v55) enables
     # its homing button only in phase 2; homing in another phase is refused here anyway (remote_buttons).
+    # RL61 (KJ 2026-12-22): the same phase goes to the Jetson (wired link, UDP, no answer expected), which records the
+    # depth cameras while the policy runs (~/depth/depth_auto.py). Without a Jetson nothing changes here.
+    import json
+    import socket
     code = {'startup': 0, 'run': 1, 'stopped': 2, 'ready': 3}
+    js = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    js.setblocking(False)
     while True:
+        try:
+            js.sendto(json.dumps({'phase': code.get(_rem['phase'], 0), 'mono': t.monotonic(), 'wall': t.time(),
+                                  't0': rl_ctrl.RUN_INFO['t0'], 'log': rl_ctrl.RUN_INFO['log'],
+                                  'ver': CTRL_VER}).encode('ascii'), JETSON_ADDR)
+        except Exception:  # noqa: BLE001
+            pass                                    # cable out / no Jetson: the robot does not care
         body = f"P,{code.get(_rem['phase'], 0)},2"      # 2 = error numbers of RL54 (E5 split, E7 check, E8 scan)
+        try:                                            # RL64: charge [%] and minutes left at the average load, -1 unknown
+            b, mi = bat.get_bat(), bat.get_minutes()
+            body += f",{-1 if b is None else round(b)},{-1 if b is None or mi is None else min(999, round(mi))}"
+        except Exception:  # noqa: BLE001
+            body += ',-1,-1'
         c = 0
         for ch in body:
             c ^= ord(ch)
@@ -903,8 +1010,9 @@ def read_vbus(mid, timeout=0.05):
     return None
 
 def get_vbat():
-    # last battery (bus) voltage [V] from bat_low, None before the first read
-    return _vb_v
+    # battery voltage [V]: the gauge (RL64), else the last bus voltage from bat_low; None before the first read
+    v = bat.get_vbat()
+    return _vb_v if v is None else v
 
 
 def bat_low(period=10.0):
@@ -1041,9 +1149,15 @@ while chtf:
     
     
     print('clear',home_list)
+    moved = home_moved(home_list)               # RL63: belt check against the previous homing
+    warn_moved(moved)
+    t_warn = t.monotonic()
     fuc_BUZ_on(1, 0.1, 0.05,3)
     tm = None
     while True:
+        if moved and tm is None and t.monotonic() - t_warn > HOME_WARN_S:
+            warn_moved(moved)
+            t_warn = t.monotonic()
         print(GPIO.input(fuc_in))
         t.sleep(0.1)
         if GPIO.input(fuc_in) ==tgl:
@@ -1335,20 +1449,39 @@ def damp_all():
             print('damp send failed', f'0x{n:03X}', e)
 
 
-_btn = {'armed': False, 'n': 0}
+BTN_STOP_S = 0.2                # s, RL62 (KJ 2026-12-22): the robot's button held this long without a break = stop
+_btn = {'armed': False, 'n': 0, 't0': None, 'low': 0.0, 'short': 0}      # low: s the line has read pressed so far
+
+
+def btn_clear():
+    _btn.update(armed=False, n=0, t0=None, low=0.0)
 
 
 def stop_req():
-    # True after the button was released once and then held for 3 ticks (60 ms), or on the controller stop (RL40)
+    """'' = go on, 'controller' = stop code of the controller (RL40), 'body button' = the button on the robot was released
+    once and then read pressed for BTN_STOP_S. RL62: the source goes to the log and the controller. On 2026-12-22 the
+    robot stopped at 1.0 m/s on an unpressed button; until RL61 60 ms were enough and nothing told the two apart."""
     if _rem['stop']:
-        return True
+        return 'controller'
     p = GPIO.input(fuc_in) == tgl
     if not _btn['armed']:
         if not p:
             _btn['armed'] = True
-        return False
-    _btn['n'] = _btn['n'] + 1 if p else 0
-    return _btn['n'] >= 3
+        return ''
+    now = t.monotonic()
+    if p:
+        if _btn['t0'] is None:
+            _btn['t0'] = now
+        _btn['n'] += 1
+        _btn['low'] = max(now - _btn['t0'], 0.001)        # > 0 from the first pressed reading on
+        if _btn['n'] >= 5 and now - _btn['t0'] >= BTN_STOP_S - 1e-3:       # 5 readings: one late step is not a press
+            return 'body button'
+    elif _btn['n']:
+        _btn['short'] += 1
+        if _btn['short'] <= 50:
+            print(f"body button line pressed for {now - _btn['t0']:.2f} s only: ignored (stop needs {BTN_STOP_S} s)")
+        _btn.update(n=0, t0=None, low=0.0)
+    return ''
 
 
 START_HOLD_S = 0.4              # s, the robot's button held this long = start (same as the first start press)
@@ -1377,7 +1510,7 @@ def wait_ready():
         else:
             released, t0 = True, None
         if _rem['start'] or (t0 is not None and now - t0 >= START_HOLD_S):
-            _btn['armed'], _btn['n'] = False, 0   # this press must not count as the stop press
+            btn_clear()                           # this press must not count as the stop press
             _rem['phase'] = 'run'
             return True
         t.sleep(0.02)
@@ -1397,7 +1530,8 @@ elif RUN_MODE == 'rl':
         fuc_BUZ_on(1, 0.1, 0.05, 2)
         res = rl_ctrl.run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send_pos, damp_all, bat_low, stop_req,
                              TICK, ver=CTRL_VER, send_msg=cq.put, tilt_policy=tilt_policy, send_tel=send_tel,
-                             get_vbat=get_vbat, emote_policies=emote_policies)
+                             get_vbat=get_vbat, emote_policies=emote_policies, get_btn=lambda: _btn['low'],
+                             get_bat=bat.get_bat, get_batlog=bat.log_row)
         if res != rl_ctrl.REFUSED_TILT or not wait_ready():      # RL54: refused for the tilt -> start again
             break
     fuc_BUZ_on(1, 0.1, 0.0, 0.6)                # same long beep as the homing confirm

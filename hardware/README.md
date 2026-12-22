@@ -9,6 +9,8 @@ Details that the picture does not show:
 | Link | Detail |
 |---|---|
 | Battery → power switch | A MOSFET switch sits in the battery line; everything below is fed from its output. |
+| Battery current sensor | Matek I2C-INA-BM in the battery line (0.2 mΩ shunt; the fitted chip is an INA238). It measures the current of the whole robot |
+| Current sensor ↔ Pi | I2C1: 5V → pin 2, SDA → pin 3, SCL → pin 5, G → pin 6, address 0x45. Needs `dtparam=i2c_arm=on` in the Pi's `config.txt`. The same pins would be needed by the face display (SPI3) |
 | Battery → motor drivers | Battery voltage (22.2 V nominal) directly to all 12 drivers. No BMS |
 | Battery → CAN HAT → Raspberry Pi | Battery voltage into the HAT's power terminal (DC 7–36 V input). The HAT converts it and feeds the Pi through the 40-pin header. The Pi has no other supply |
 | Battery → 5 V buck converter | One converter feeds the Jetson Nano (barrel jack) and the Ethernet splitter (USB-C) |
@@ -72,6 +74,7 @@ across the front end). The old IMU
 | Motor drivers | Makerbase (MKS) XDrive Mini ×12 (firmware based on ODrive 0.5.1 with automatic encoder messages), CAN 250 kbit/s. Specifications, firmware and settings: [`motor_driver/`](motor_driver) |
 | Control | Raspberry Pi 4B + Waveshare 2-CH CAN HAT+ (drivers on `can1`). The HAT's power terminal (DC 7–36 V) takes battery voltage and feeds the Pi |
 | IMU | Wheeltec / Yesense H30 (USB, 200 Hz). Mounted label up, turned 90° about the vertical axis, USB connector towards the robot's left |
+| Battery gauge | Matek I2C-INA-BM (INA238). Measured: about 1.7 A standing, 3.7 A at 0.5 m/s commands, short peaks of 8 A; pack with leads 28 mΩ |
 | Perception | Jetson Nano 4 GB, Intel RealSense D415 (front) and D405 (near range, mounted rotated 90° about the optical axis) |
 | Internal network | gigabit Ethernet splitter (Pi ↔ Jetson) |
 | Control link | XIAO ESP32-C3 (BLE ↔ UART) |

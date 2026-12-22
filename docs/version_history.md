@@ -176,8 +176,28 @@ then resume from the matching checkpoint with `--checkpoint <path to model_XXXX.
 | v168_rl55_h30 | Pi RL55: the H30 over USB replaces the MW-AHRS on CAN. | Walked with 29600; longest control step 20.8 ms | – |
 | v169_rl56_send_retry | Pi RL56: a full CAN send queue is retried for 0.1 s instead of ending the program. | – | – |
 | v170_rl57_fix7_38000 | Pi RL57: walking policy Fix7 38000. | Walked on asphalt: 0.62 of the commanded speed (leg odometry), more pitching, higher hip-roll currents than 29600 | – |
-| v171_rl58_back_29600 | Pi RL58: back to S2R9b 29600. | **On the robot now** | – |
+| v171_rl58_back_29600 | Pi RL58: back to S2R9b 29600. | Replaced by v178 | – |
 | v172_v64_gap_ok | Controller v64: green bar when a position gap warning is over. | Released 12-22 | – |
 | v173_v65_stall_ok | Controller v65: the same for the stall warning. | Released 12-22 | – |
 | v174_simlog_cmd_replay | cheondung_sim_log.py replays the commands of a robot log. | – | – |
-| v175_flat1 | Flat1: flat-ground policy from 29600 on the corrected model; no stairs, speed shortfall cost, body height cost × 3. | 32199, simulation only: true speed at command 0.5 / 1.0 m/s 0.37 / 0.57 → 0.48 / 0.93 m/s, slower touchdown. Not walked on the robot yet | – |
+| v175_flat1 | Flat1: flat-ground policy from 29600 on the corrected model; no stairs, speed shortfall cost, body height cost × 3. | 32199, simulation only: true speed at command 0.5 / 1.0 m/s 0.37 / 0.57 → 0.48 / 0.93 m/s, slower touchdown. On the robot since v178 | – |
+| v176_flat1_32199_export | Flat1 32199 exported for the Pi. | See v178 | – |
+| v177_h30_selftest_mount | IMU self-tests work again with the turned mounting. | – | – |
+| v178_rl59_flat1_32199 | Pi RL59: walking policy Flat1 32199. | Walked on 12-22 (indoor floor): body motion and touchdown as in the simulation replay, recovered from side pushes. **On the robot now** | – |
+| v179_rl60_legs_damped_start | Pi RL60: hip-pitch and knee drivers in damping from the program start until their homing. | – | – |
+| v180_flat2 | Flat2 = Flat1 continued; the speed limit rises by the tracking on flat tiles only. | 36198, simulation: limit 1.0 → 1.8 m/s, true speed 1.13 / 1.17 m/s at command 1.25 / 1.5, but 0.5 m/s tracking 0.96 → 0.87. Not used on the robot | – |
+| v181_depth_record_20hz | Depth recorder, one preprocessing reference, capture time from the camera clock. | – | – |
+| v182_rl61_auto_depth_record | Pi RL61 sends its phase to the Jetson, which records by itself while the policy runs; colour pictures, film tool. | – | – |
+| v183_depth_reopen_fix | Recorder: reopening one camera no longer disturbs the other. | – | – |
+| v184_v66_version_shown | Controller v66: version always shown. | Released 12-22 | – |
+| v185_rl62_stop_source_v67 | Pi RL62: the body button stops only after 0.2 s; stop reason sent. Controller v67 shows it. | – | – |
+| v186_depth_no_empty_folders | Recorder: no empty folders when a camera is missing. | – | – |
+| v187_live_view, v188_live_view_reconnect | Live camera pictures on the PC. | – | – |
+| v189_usb_auto_restart | Jetson: automatic USB recovery when the controller hangs. | Recording again after about 16–30 s | – |
+| v190_rl63_soft_start_belt_check | Pi RL63: policy targets faded in over 0.5 s; homing compared with the previous one, warning W6. Controller v68. | Body turn rate in the first second 1.3–4.2 → 0.26 rad/s | – |
+| v191_d405_exposure, v192_d405_exposure_4ms | Recorder: D405 exposure limited to 4 ms (16 ms in the dark). | Bad depth cells while walking on tiles 14 → 3 % | – |
+| v193_usb_blackbox, v194_usb_hunt_guard | Tools for finding the cause of the USB hang. | Cause not found yet | – |
+| v195_flat3 | Flat3 = Flat2 continued; half of the robots on flat and rough ground keep commands up to 1.0 m/s. | In training | – |
+| v196_rl64_battery | Pi RL64: battery gauge from the current sensor (charge, minutes left, log key `bat`); motor resistance check tool. Controller v69 shows the charge instead of the voltage. | **On the robot now.** Standing 1.7 A, about 0.5 m/s 3.7 A, peak 8.2 A | – |
+| v197_v70_minutes_below | Controller v70: minutes left under the charge. | Released 12-23 | – |
+| v198_bat_fit_r | Pack resistance 28.4 mΩ from a walking log. | Capacity and voltage table still generic | – |

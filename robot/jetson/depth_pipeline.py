@@ -8,19 +8,14 @@ Run on the Jetson:
     python3 ~/depth/depth_pipeline.py --engine ... --seconds 30 --send none                  (no network)
     python3 ~/depth/depth_pipeline.py --engine ... --dump ~/depth/dump          (save one preprocessed pair per report)
 
-Preprocessing (must be the SAME in the simulator):
-    1. depth in metres = raw * depth scale of the camera
-    2. block downsample by 8 with the librealsense decimation filter (640x480 -> 80x60)
-    3. centre crop to 46 rows (80x46)
-    4. no value / nearer than NEAR / farther than FAR -> FAR
-    5. scale to 0..1 by FAR
-    The D405 image is NOT rotated (it is mounted rolled 90 deg; the simulated camera is rolled the same way).
+Preprocessing: depth_pre.py next to this file (the one reference, the SAME in the simulator).
 All timing uses the monotonic clock (the wall clock jumps when the time server appears after a boot without router).
 Not in here yet: mask of the robot's own legs, D415-over-D405 rule in the overlap (needs the camera poses).
 
 Link to the Pi (wired, static addresses on eth0 next to DHCP: Pi 10.0.0.1, Jetson 10.0.0.2; works without a router):
     Jetson -> Pi, UDP 10.0.0.1:5606, every cycle (20 Hz since 2026-12-11), little endian, 149 bytes:
-        magic "CDL1", uint32 sequence, double capture time (Jetson clock, s), uint8 flags (bit0 D415 fresh,
+        magic "CDL1", uint32 sequence, double capture time (Jetson clock, s: sensor timestamp of the older of the two
+        frames), uint8 flags (bit0 D415 fresh,
         bit1 D405 fresh), uint32 previous loop time in microseconds, 32 float32 latent.
     Pi -> Jetson, UDP 10.0.0.2:5607, optional acknowledgement, 21 bytes:
         magic "CDA1", uint32 sequence of the latent packet it answers, double Pi clock (s), uint8 Pi flags
@@ -40,11 +35,8 @@ import numpy as np
 import pyrealsense2 as rs
 import tensorrt as trt
 
-RATE_HZ = 20.0
-W, H, FPS = 640, 480, 30
-DECIMATE = 8
-OUT_H, OUT_W = 46, 80
-RANGE = {"d415": (0.30, 3.0), "d405": (0.07, 1.0)}          # NEAR, FAR in metres
+from depth_pre import DECIMATE, FPS, H, OUT_H, OUT_W, RANGE, RATE_HZ, W, preprocess
+
 STALE_S = 0.30                                              # a camera without a new frame for this long is "not fresh"
 PACK = struct.Struct("<4sIdBI32f")
 ACK = struct.Struct("<4sIdBI")
@@ -112,7 +104,7 @@ class Camera:
         self.dec.set_option(rs.option.filter_magnitude, DECIMATE)
         self.near, self.far = RANGE[self.name]
         self.img = np.ones((OUT_H, OUT_W), dtype=np.float32)                   # all FAR until the first frame
-        self.t_frame, self.n_frames, self.valid = 0.0, 0, 0.0
+        self.t_frame, self.t_cap, self.n_frames, self.valid = 0.0, 0.0, 0, 0.0   # monotonic: read / taken by the sensor
         self.t_sensor, self.domain = 0.0, ""                                   # frame timestamp (s) and its clock
         print("%s serial %s scale %.4f m/unit range %.2f-%.2f m" % (self.name, serial, self.scale, self.near, self.far))
 
@@ -130,15 +122,13 @@ class Camera:
         if newest is None:
             return False
         small = np.asanyarray(self.dec.process(newest).get_data())             # 60 x 80 uint16
-        r0 = (small.shape[0] - OUT_H) // 2
-        d = small[r0:r0 + OUT_H, :OUT_W].astype(np.float32) * self.scale
-        bad = (d < self.near) | (d > self.far)
-        self.valid = 1.0 - float(bad.mean())
-        d[bad] = self.far
-        self.img = d / self.far
+        self.img, ok = preprocess(small, self.scale, self.name)
+        self.valid = float(ok.mean())
         self.t_frame = time.monotonic()
         self.t_sensor = newest.get_timestamp() / 1e3
         self.domain = str(newest.get_frame_timestamp_domain()).split(".")[-1]
+        age = time.time() - self.t_sensor                                      # taken -> read by this program
+        self.t_cap = self.t_frame - (age if 0.0 <= age < 0.5 else 0.0)         # clock jumped: fall back to the read time
         return True
 
 
@@ -202,7 +192,7 @@ def main():
                 cams[n].update()
                 if t0 - cams[n].t_frame < STALE_S:
                     flags |= 1 << bit
-                    t_cap = min(t_cap, cams[n].t_frame)
+                    t_cap = min(t_cap, cams[n].t_cap)
                 eng.host[n][0, 0] = cams[n].img
             if flags != 3:
                 acc["stale"] += 1
@@ -262,7 +252,7 @@ def main():
                         acc["acks"], acc["n"], 1e3 * acc["rtt"] / max(acc["acks"], 1), pi_flags)
                 else:
                     link = "pi: no answer (send errors %d)" % acc["err"]
-                print("%6.1f s | %.1f Hz | pre %.1f ms | encoder %.1f ms | loop %.1f ms (worst %.1f) | since grab %.0f ms | "
+                print("%6.1f s | %.1f Hz | pre %.1f ms | encoder %.1f ms | loop %.1f ms (worst %.1f) | oldest frame %.0f ms | "
                       "late %d | not fresh %d | valid d415 %.0f %% d405 %.0f %% | frames used per s %s | latent[0:3] %s | %s"
                       % (t3 - t_start, acc["n"] / (t3 - t_rep), 1e3 * acc["pre"] / n, 1e3 * acc["inf"] / n,
                          1e3 * acc["loop"] / n, 1e3 * acc["worst"], 1e3 * acc["age"] / n, acc["late"], acc["stale"],

@@ -1537,6 +1537,7 @@ def speed_command_levels(
     band: float = 0.8,
     window: int = 2400,
     min_envs: int = 32,
+    tile_types: tuple = (),
 ) -> dict[str, float]:
     """Flat1 curriculum: raise the forward speed limit of the fast tiles while the robots keep up with it.
 
@@ -1555,6 +1556,9 @@ def speed_command_levels(
     if env.common_step_counter > 0:
         cmd = term.command[:, 0]
         sel = cmd >= band * st["limit"]
+        mask = _tile_mask(env, tuple(tile_types)) if tile_types else None  # Flat2: judge the gate on these tiles only
+        if mask is not None:
+            sel = sel & mask
         if int(sel.sum().item()) >= min_envs:
             vx = env.scene["robot"].data.root_lin_vel_b.torch[:, 0]
             st["sum"] += float((vx[sel] / cmd[sel]).mean().item())

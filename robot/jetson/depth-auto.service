@@ -1,0 +1,14 @@
+[Unit]
+Description=Cheondung: record the depth cameras while the policy runs (phase messages of the Pi, UDP 5611)
+After=multi-user.target
+
+[Service]
+User=kj
+WorkingDirectory=/home/user/depth
+ExecStart=/usr/bin/python3 -u /home/user/depth/depth_auto.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -4,7 +4,7 @@ Description=Cheondung: keep the static robot-link address 10.0.0.2/24 on eth0 (N
 After=NetworkManager.service
 
 [Service]
-ExecStart=/bin/sh /home/kj/depth/robot_link_addr.sh
+ExecStart=/bin/sh /home/user/depth/robot_link_addr.sh
 Restart=always
 RestartSec=2
 

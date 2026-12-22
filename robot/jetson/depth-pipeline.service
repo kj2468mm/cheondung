@@ -4,8 +4,8 @@ After=multi-user.target
 
 [Service]
 User=kj
-WorkingDirectory=/home/kj/depth
-ExecStart=/usr/bin/python3 -u /home/kj/depth/depth_pipeline.py --engine /home/kj/enc_test/test_encoder_fp16.engine --report 60 --exit-on-loss
+WorkingDirectory=/home/user/depth
+ExecStart=/usr/bin/python3 -u /home/user/depth/depth_pipeline.py --engine /home/user/enc_test/test_encoder_fp16.engine --report 60 --exit-on-loss
 Restart=always
 RestartSec=5
 

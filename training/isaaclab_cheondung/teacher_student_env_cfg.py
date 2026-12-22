@@ -3767,3 +3767,34 @@ class CheondungRoughStudentFlat1EnvCfg(CheondungRoughStudentS2R9bEnvCfg):
         self.rewards.vx_shortfall = RewTerm(func=vx_shortfall, weight=c.pop("weight"), params=c)
         self.commands.base_velocity.fast_vx_max = FLAT1_SPEED["start"]
         self.curriculum.speed_levels = CurrTerm(func=speed_command_levels, params=dict(FLAT1_SPEED))
+
+
+# Flat2 (KJ 2026-12-22 "학습 시작해"): Flat1 continued from flat1_32199 with ONE change - the speed-limit gate is judged on
+# the flat tiles only. In Flat1 the gate ratio over all tiles stayed at 0.75 (< 0.80) although the flat tile tracked 0.93,
+# so the range above 1.0 m/s never opened. The walking / standing height gap is accepted by KJ (no height change).
+FLAT2_SPEED = dict(FLAT1_SPEED, tile_types=("flat",), min_envs=16)
+
+
+@configclass
+class CheondungRoughStudentFlat2EnvCfg(CheondungRoughStudentFlat1EnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.curriculum.speed_levels = CurrTerm(func=speed_command_levels, params=dict(FLAT2_SPEED))
+
+
+# Flat3 (KJ 2026-12-22: "try 3"): Flat2 36198 continued with ONE change - half of the flat / rough envs keep drawing their
+# forward command only up to 1.0 m/s. In Flat2 every such env drew vx uniformly up to the grown limit (1.8 m/s), so the
+# share of slow forward commands shrank as the limit rose and the 0.5 m/s tracking fell 0.96 -> 0.87 while the speeds
+# above 1.0 m/s improved. The speed limit restarts at 1.5 (its state is not in the checkpoint; Flat2 passed that gate).
+FLAT3_SLOW = dict(share=0.5, vmax=1.0)
+FLAT3_SPEED = dict(FLAT2_SPEED, start=1.5)
+
+
+@configclass
+class CheondungRoughStudentFlat3EnvCfg(CheondungRoughStudentFlat2EnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.commands.base_velocity.fast_slow_share = FLAT3_SLOW["share"]
+        self.commands.base_velocity.fast_slow_max = FLAT3_SLOW["vmax"]
+        self.commands.base_velocity.fast_vx_max = FLAT3_SPEED["start"]
+        self.curriculum.speed_levels = CurrTerm(func=speed_command_levels, params=dict(FLAT3_SPEED))

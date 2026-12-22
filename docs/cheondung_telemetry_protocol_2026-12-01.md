@@ -1,11 +1,12 @@
 # Cheondung — Pi → ESP32 → controller telemetry (RL33 / quad-ctrl v50 / ESP32 main.py v2)
 
-> **Changes since then (RL58, controller v65; written 2026-12-22).** The text below describes RL33. New since then:
+> **Changes since then (RL64, controller v70; written 2026-12-23).** The text below describes RL33. New since then:
 >
 > - **Error numbers (RL54):** E0 stopped / ok, E1 battery low, E2 drive fault, E3 sensor data missing, E4 fall, E5 start refused because the body is tilted, E6 start refused because sensor data is missing, E7 start-up check, E8 scan after homing. E2, E3, E6, E7 and E8 send one line per failing part (`k/N ...`).
-> - **Warnings (RL53):** `<W,code,text*CS>`; they never stop the robot. W1 heat warning, W2 heat high, W3 load while standing still, W4 joint away from its target for 20 s, W5 homing refused because the robot is not stopped.
-> - **Phase line (RL46):** `<P,phase,2*CS>` twice a second: 0 start-up, 1 running, 2 stopped, 3 ready (start refused for the tilt). The `2` marks the error numbers above.
-> - **Status line:** an 8th field, the load while standing still in %. The heat watch covers all 12 drives (RL49): warning / high at 6 / 8 A for hip-roll, 10 / 13 A for hip-pitch and knee.
+> - **Warnings (RL53):** `<W,code,text*CS>`; they never stop the robot. W1 heat warning, W2 heat high, W3 load while standing still, W4 joint away from its target for 20 s, W5 homing refused because the robot is not stopped, W6 homing result differs from the previous one (RL63).
+> - **Phase line (RL46):** `<P,phase,2*CS>` twice a second: 0 start-up, 1 running, 2 stopped, 3 ready (start refused for the tilt). The `2` marks the error numbers above. Since RL64 two more fields: `<P,phase,2,charge,minutes*CS>`, charge in % (0 % = 20.5 V) and minutes left at the average load, `-1` = unknown.
+> - **Stop reason (RL62):** the E0 text is `stopped: body button` or `stopped: controller`.
+> - **Status line:** the charge field is filled since RL64 (`-1` without the current sensor); an 8th field, the load while standing still in %. The heat watch covers all 12 drives (RL49): warning / high at 6 / 8 A for hip-roll, 10 / 13 A for hip-pitch and knee.
 > - **Controller commands** in field `a`: 7 start (only in phase 3), 8 stop, 9 homing (only in phase 2).
 > - The controller page shows a green bar when W3 or W4 is over. It decides that itself: no such line for 12 s while status lines arrive.
 

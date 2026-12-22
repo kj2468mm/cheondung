@@ -17,7 +17,7 @@ The Cheondung task and scripts that sit on top of Isaac Lab 3.0. Isaac Lab itsel
 | `cheondung_cfg.py` | Robot asset (URDF, initial pose, actuators) |
 | `actuators.py` | Actuator model fitted to chirp tests on the robot (friction, delay, backlash, speed-dependent torque limit) |
 | `rough_env_cfg.py`, `flat_env_cfg.py` | Basic velocity-tracking environments |
-| `teacher_student_env_cfg.py` | Teacher–student environments and the variants of each round (names ending in S2R9, S2R11l, Fix3, Stairs1, Jump10, Down3, Flat1 and so on) |
+| `teacher_student_env_cfg.py` | Teacher–student environments and the variants of each round (names ending in S2R9, S2R11l, Fix3, Stairs1, Jump10, Down3, Flat3 and so on) |
 | `rewards.py`, `observations.py`, `commands.py`, `events.py`, `disturbances.py`, `curriculum.py`, `terrains.py` | Rewards, observations, commands, randomization, disturbances, curriculum, terrain |
 | `symmetry.py` | Left-right mirror loss |
 | `emote_*.py`, `tilt_*.py` | Environments for the gesture and body-tilt policies |
@@ -30,7 +30,7 @@ The registered task names are in `__init__.py` (for example `Isaac-Velocity-Roug
 | Task name | Purpose |
 |---|---|
 | S2R… , Fix… | Normal walking on mixed terrain. Fix3 and later use the corrected actuator model |
-| Flat1 | Normal walking on flat and uneven ground, without stairs |
+| Flat1–Flat3 | Normal walking on flat and uneven ground, without stairs. Flat2 opens the speed range above 1.0 m/s, Flat3 keeps the slow commands in it |
 | Stairs1, StairsT1–T3 | Low stairs: blind policy, then teachers with a height scan |
 | Jump1–Jump11 | High steps up (goal: continuous 25 cm on a 0.31 m tread) |
 | Down1–Down3 | Steps down |
@@ -60,7 +60,7 @@ uv run python scripts/cheondung_export_policy.py --ckpt logs/rsl_rl/<experiment>
 
 ## `analysis/`
 
-- `logan/`: robot log analysis (foot paths by forward kinematics, touchdown, lag comparison).
+- `logan/`: robot log analysis (foot paths by forward kinematics, touchdown, lag comparison). `bat_fit.py` takes the battery's resistance, capacity and voltage table from the logs, `homing_check.py` finds a skipped hip belt between two homings.
 - `wrep/`: walking replay and model comparison. `round_report.py` builds the result table of a round (touchdown approach angle, overshoot, descent speed, swing height, speed tracking, terrain).
 - `simgap/`: simulation against robot logs of the same policy (`s2r_cmp.py`), effect of the leg masses.
 - `stairs/`, `stairs1/`: falls, stance and load on stairs and ledges, from the dumps of `cheondung_stairs_check.py`.

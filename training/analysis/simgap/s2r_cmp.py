@@ -228,4 +228,5 @@ def main():
             print(f"  {key:30s} {a:8.2f} | {med:8.2f} ({lo:6.2f} .. {hi:6.2f}) | {ratio:5.2f}{flag}")
 
 
-main()
+if __name__ == "__main__":
+    main()

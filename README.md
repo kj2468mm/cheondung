@@ -35,7 +35,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 | Control computer | Raspberry Pi 4B + Waveshare 2-CH CAN HAT+ (policy at 50 Hz) |
 | Perception computer | Jetson Nano 4 GB + Intel RealSense D415 and D405 (depth, in preparation) |
 | Remote control | web page on a phone (Web Bluetooth) → ESP32-C3 bridge → UART → Pi |
-| Battery | Vega 6S LiPo (22.2 V) 5200 mAh 35C |
+| Battery | Vega 6S LiPo (22.2 V) 5200 mAh 35C, current sensor (INA238) in the battery line |
 | Materials | reducer parts PPA-CF, leg link frames PA12-CF, everything else PLA, feet TPU 85A (all 3D printed) |
 | Training | Isaac Lab 3.0, rsl_rl PPO, teacher–student, actuator model fitted to chirp tests on the robot |
 
@@ -47,7 +47,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 - The motor drivers close the position loop.
 - Photo of the wiring and component placement inside the body: [`media/cheondung_internal_wiring.jpg`](media/cheondung_internal_wiring.jpg).
 - The Pi is powered through the CAN HAT from battery voltage; a 5 V buck converter feeds the Jetson and the Ethernet splitter. The router is for development only. Details of every link: [`hardware/README.md`](hardware/README.md).
-- The Jetson reduces two depth images to 32 numbers and sends them to the Pi. Today only the link and the inference path exist; the walking policy does not use these values yet.
+- The Jetson reduces two depth images to 32 numbers and sends them to the Pi. Today the link, the inference path and an automatic recorder exist; the walking policy does not use these values yet.
 - The wiring photo was taken before the IMU was changed (December 2026).
 
 ## Folders
@@ -61,6 +61,7 @@ Videos: [`media/`](media) — [1](media/video_2236.mp4) · [2](media/video_2273.
 | [`robot/bridge_esp32/`](robot/bridge_esp32) | Bluetooth ↔ UART bridge (XIAO ESP32-C3, MicroPython) |
 | [`robot/jetson/`](robot/jetson) | Depth camera pipeline (capture → preprocessing → TensorRT → send to the Pi), service files |
 | [`robot/pi_tools/`](robot/pi_tools) | Check and test scripts for the Pi |
+| [`robot/depth_tools/`](robot/depth_tools) | PC scripts for the camera recordings (check, film, live view) |
 | [`robot/drive_tools/`](robot/drive_tools) | PC scripts for one motor driver on USB (state, settings, firmware protection) |
 | [`training/isaaclab_cheondung/`](training/isaaclab_cheondung) | Isaac Lab task (environments, rewards, actuator model, terrain, curriculum) |
 | [`training/isaaclab_scripts/`](training/isaaclab_scripts) | Evaluation, export and job queue scripts |
@@ -77,15 +78,15 @@ The controller web page lives in its own repository: [kj2468mm/quad-ctrl](https:
 
 4. **Separate policies.** One policy for everything did not work: softness on flat ground and climbing ability pulled against each other. The plan is now four policies — normal walking, low stairs, high steps up, steps down.
 
-## Where it stands (2026-12-22)
+## Where it stands (2026-12-23)
 
 | Policy | State |
 |---|---|
-| Normal walking | S2R9b 29600 is on the robot. Fix7 38000 was better in simulation but worse on the robot. Flat1 32199 is trained, not walked on the robot yet |
+| Normal walking | Flat1 32199 is on the robot since 2026-12-22 (before: S2R9b 29600). On an indoor floor it moved as in simulation and recovered from side pushes. Flat2 reaches about 1.2 m/s in simulation but tracks slow commands worse; Flat3, which should repair that, is in training |
 | Low stairs | reaches about 12 cm stairs and 18–20 cm single ledges (simulation) |
 | High steps up | goal: continuous 25 cm stairs on a 0.31 m tread. Not reached; most robots climb 20 cm steps, the limit is about 23 cm (simulation) |
 | Steps down | goes down continuous stairs up to about 24 cm, no tip-overs up to 20 cm (simulation) |
-| Depth cameras | the link runs; the training of the camera policy is paused |
+| Depth cameras | the link runs and walks are recorded automatically to build the camera model for simulation. The Jetson's USB controller sometimes hangs (recovered automatically, cause not found). The training of the camera policy is paused |
 
 ## How to use
 

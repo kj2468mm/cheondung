@@ -99,6 +99,17 @@ RL54 (2026-12-20, KJ: after a start refused for the tilt go straight to RL on th
   Also in RL54 (2026-12-21, KJ: the roll motors go back to their old mounting): sidl = [0x018, 0x019, 0x020, 0x021] in
   can_do_rl_f.py again (RL 0x018, RR 0x019, FL 0x020, FR 0x021), the RL27 swap is undone. Joint names in the warning lines
   come from the map, so "0x018 FR_roll" of RL27 .. RL53 reads "0x018 RL_roll" now.
+RL62 (2026-12-22, KJ: stopped by itself while walking): the stop reason names its source, 'stopped: body button' or
+  'stopped: controller'; the body button must read pressed for 0.2 s without a break (was 60 ms); its input has the
+  Pi's pull-up on; log key 'btn' = seconds the button line has read pressed so far (0 = not pressed).
+RL63 (2026-12-22, KJ: the robot jumped a bit at the start): the first policy targets are up to ~47 deg away from the held
+  pose, so the targets are faded in over BLEND_T: sent = e * policy target (the held pose is q = 0), e = 0 -> 1. The policy
+  itself (observations, last action, log key 'a') is unchanged; log key 'tgt' is what was sent. New warning W6 comes from
+  can_do_rl_f.py: a homing result that differs from the previous homing of the same power-on (hip belt skipped).
+RL64 (2026-12-23, KJ): battery gauge (rl_bat_ina228.py, INA238 on the battery line). Log key 'bat' = [battery V, total
+  current A (40 ms averages, discharge positive), used mAh since the program start, charge %], NaN without the sensor.
+  The status line's charge field is filled; the phase line of can_do_rl_f.py carries charge and minutes left as well:
+  <P,n,2,bat,min*CS> (-1 unknown). 0 % = 20.5 V. The low-battery stop is unchanged (drives' voltage below 20.0 V).
 """
 
 import gc
@@ -116,6 +127,7 @@ import rl_odo
 
 RAMP_T = 1.5                    # s, stand pose -> q = 0
 HOLD_T = 0.5                    # s, hold q = 0 before the policy starts
+BLEND_T = 0.5                   # s, RL63: fade from the held pose into the policy targets at the start (0 = off)
 REFUSED_TILT = 'tilt'           # run_rl result: start refused because of the tilt only (RL54)
 UPRIGHT_GZ = -0.9               # start only when gravity z is below this (tilt < ~25 deg)
 FALL_GZ = -0.5                  # stop when gravity z rises above this (tilt > 60 deg)
@@ -332,6 +344,9 @@ def new_log(keys):
 _gc_state = {'t': 0.0, 'max': 0.0}
 
 
+RUN_INFO = {'t0': None, 'log': ''}      # RL61: monotonic time of t = 0 and the name of the newest walking log (for the Jetson)
+
+
 def _gc_watch(phase, info):
     if phase == 'start':
         _gc_state['t'] = t.perf_counter()
@@ -480,6 +495,15 @@ def _tilt_from(c, prev, tick):
         step = TILT_RATE[k] * tick
         out.append(prev[k] + max(-step, min(step, v - prev[k])))
     return out
+
+
+def blend_in(tgt, tick_n, tick):
+    """RL63: targets of the first BLEND_T seconds, faded in from the held pose q = 0 (cosine); after that unchanged."""
+    n = int(round(BLEND_T / tick))
+    if tick_n >= n:
+        return tgt
+    e = 0.5 - 0.5 * m.cos(m.pi * (tick_n + 1) / n)
+    return [e * float(x) for x in tgt]
 
 
 def _send_q(jmap, send, q):
@@ -764,14 +788,17 @@ class EmoteRun:
 
 
 def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, stop_req, tick=0.02, ver='',
-           send_msg=None, tilt_policy=None, send_tel=None, emote_policies=None, get_bat=None, get_vbat=None):
+           send_msg=None, tilt_policy=None, send_tel=None, emote_policies=None, get_bat=None, get_vbat=None,
+           get_btn=None, get_batlog=None):
     """send(node, turn): queue one position command. damp_all(): put every drive in damping mode.
-    stop_req(): True while the stop button is pressed. send_msg(can.Message): queue a raw frame (current logging).
+    stop_req(): '' or the source of a stop, 'body button' / 'controller' (RL62). send_msg(can.Message): queue a raw frame (current logging).
     tilt_policy: rl_policy.Policy for tilt mode (controller m = 1), or None (tilt mode = standing still).
     send_tel(str): write one telemetry line to the controller UART, or None (no telemetry).
     emote_policies: dict 'wave' / 'bow' / 'sit' -> rl_policy.Policy (command size 7), or None (no emotes).
     get_bat(): battery charge [%] for the status line, or None (not measured yet: the line carries -1).
-    get_vbat(): last battery voltage [V] for the status line, or None."""
+    get_vbat(): last battery voltage [V] for the status line, or None.
+    get_btn(): seconds the button line on the robot has read pressed so far (0 = not pressed), for the log (RL62).
+    get_batlog(): [V, A, used mAh, %] of the battery gauge for the log, or None (RL64)."""
     vbat_of = (lambda: get_vbat()) if get_vbat is not None else (lambda: None)
     emote_policies = {k: v for k, v in (emote_policies or {}).items() if v is not None}
     print(f'[{ver}] RL mode: policy iter {policy.meta.get("iteration")} from {policy.meta.get("source")}')
@@ -816,7 +843,7 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
             iq_nodes = []
 
     log = new_log(('t', 'q', 'qd', 'w', 'g', 'acc', 'cmd', 'cmd_raw', 'a', 'tgt', 'comp', 'mode', 'tcmd',
-                   'odo', 'yaw', 'ecmd', 'heat', 'stall', 'gap', 'gc'))
+                   'odo', 'yaw', 'ecmd', 'heat', 'stall', 'gap', 'gc', 'btn', 'bat'))
     gapw = GapWatch(rl_io.JOINT_NAMES, jmap.node)
     gap_s = 0.0
     print(f'  position gap watch: {GAP_S:.0f} s while still, '
@@ -857,8 +884,9 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
             u = min(1.0, (i + 1) / n_ramp)
             e = 0.5 - 0.5 * m.cos(m.pi * u)
             _send_q(jmap, send, [(1.0 - e) * x for x in q_start])
-            if stop_req():
-                reason = 'button'
+            by = stop_req()
+            if by:
+                reason = by if isinstance(by, str) else 'button'
                 return
             t_next += tick
             dl = t_next - t.monotonic()
@@ -888,6 +916,7 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
         gc_quiet()
         t_start = t.monotonic()
         base = _log_base('rl_log')
+        RUN_INFO['log'], RUN_INFO['t0'] = base, t_start
         imu.start_record()
         if iq_nodes:
             enc.start_iq_record()
@@ -908,8 +937,9 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
             dt_max = max(dt_max, now - t_prev)
             t_prev = now
 
-            if stop_req():
-                reason = 'button'
+            by = stop_req()
+            if by:
+                reason = by if isinstance(by, str) else 'button'
                 break
             if bat_low():
                 reason = 'battery low'
@@ -1011,6 +1041,7 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
             for k, p in emote_policies.items():
                 if mode != 2 or k != er.name:
                     p.observe(w, g, E0, q, qd, a)
+            tgt = blend_in(tgt, tick_n, tick)                   # RL63: soft start
             tgt, hit = leg_body_guard.clamp_roll_targets([float(x) for x in tgt])
             guard_hits.update(hit)
             if _send_q(jmap, send, tgt):
@@ -1056,6 +1087,8 @@ def run_rl(policy, enc, imu, jmap, last_tgt, get_cmd, send, damp_all, bat_low, s
                 log['stall'].append(stall_pct)
                 log['gap'].append(gap_s)
                 log['gc'].append(gc_take())
+                log['btn'].append(get_btn() if get_btn is not None else 0.0)
+                log['bat'].append(get_batlog() if get_batlog is not None else [float('nan')] * 4)
                 # periodic part file: slice the new steps here (cheap), convert and write in a thread
                 if now - t_save >= AUTOSAVE_S and (saver is None or not saver.is_alive()):
                     n = len(log['t'])
@@ -1172,8 +1205,9 @@ def run_hold(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_r
         for i in range(n_ramp):
             e = 0.5 - 0.5 * m.cos(m.pi * (i + 1) / n_ramp)
             _send_q(jmap, send, [(1.0 - e) * x for x in q_start])
-            if stop_req():
-                reason = 'button'
+            by = stop_req()
+            if by:
+                reason = by if isinstance(by, str) else 'button'
                 return
             t_next += tick
             dl = t_next - t.monotonic()
@@ -1197,8 +1231,9 @@ def run_hold(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_r
         bad = 0
         while True:
             now = t.monotonic()
-            if stop_req():
-                reason = 'button'
+            by = stop_req()
+            if by:
+                reason = by if isinstance(by, str) else 'button'
                 break
             if bat_low():
                 reason = 'battery low'
@@ -1356,8 +1391,9 @@ def run_chirp(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_
         for i in range(n_ramp):
             e = 0.5 - 0.5 * m.cos(m.pi * (i + 1) / n_ramp)
             _send_q(jmap, send, [(1.0 - e) * x for x in q_start])
-            if stop_req():
-                reason = 'button'
+            by = stop_req()
+            if by:
+                reason = by if isinstance(by, str) else 'button'
                 return
             t_next += tick
             dl = t_next - t.monotonic()
@@ -1388,8 +1424,9 @@ def run_chirp(enc, imu, jmap, last_tgt, send, send_msg, damp_all, bat_low, stop_
         bad = 0
         for i, row in enumerate(rows):
             now = t.monotonic()
-            if stop_req():
-                reason = 'button'
+            by = stop_req()
+            if by:
+                reason = by if isinstance(by, str) else 'button'
                 break
             if bat_low():
                 reason = 'battery low'

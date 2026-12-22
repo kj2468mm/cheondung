@@ -75,7 +75,7 @@
   <path class="eth" d="M680 448 V622 H492"/>
   <text x="440" y="556" class="l" fill="#1e8a4c">10.0.0.1</text>
   <text x="686" y="470" class="l" fill="#1e8a4c">10.0.0.2</text>
-  <text x="500" y="638" class="l" fill="#1e8a4c">Jetson → Pi: depth latent (32 values), 10 Hz</text>
+  <text x="500" y="638" class="l" fill="#1e8a4c">Jetson → Pi: depth latent (32 values), 20 Hz</text>
   <text x="500" y="652" class="l" fill="#1e8a4c">Ethernet · UDP port 5606</text>
   <path class="eth" stroke-dasharray="7 5" d="M368 610 H312"/>
 

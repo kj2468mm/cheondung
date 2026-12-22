@@ -57,7 +57,12 @@ class CheondungVelocityCommand(UniformVelocityCommand):
         back_hi = torch.full((n,), self.cfg.back_speed_range[1], device=dev)
         if fast is not None:
             lo = -self.cfg.fast_back_max if self.cfg.fast_back_max > 0.0 else self.cfg.ranges.lin_vel_x[0]
-            vx_fast = lo + (self.cfg.fast_vx_max - lo) * torch.rand(n, device=dev)
+            hi = torch.full((n,), self.cfg.fast_vx_max, device=dev)
+            if self.cfg.fast_slow_share > 0.0:
+                # Flat3: part of the fast-tile envs keeps the old forward range, so slow walking stays practiced
+                slow = torch.rand(n, device=dev) < self.cfg.fast_slow_share
+                hi = torch.where(slow, hi.clamp(max=self.cfg.fast_slow_max), hi)
+            vx_fast = lo + (hi - lo) * torch.rand(n, device=dev)
             cmd[:, 0] = torch.where(fast, vx_fast, cmd[:, 0])
             if self.cfg.fast_back_max > 0.0:
                 back_hi = torch.where(fast, torch.full_like(back_hi, self.cfg.fast_back_max), back_hi)
@@ -136,6 +141,10 @@ class CheondungVelocityCommandCfg(UniformVelocityCommandCfg):
     """Range of vy for backward commands [m/s]."""
     fast_vx_max: float = 0.0
     """Upper vx limit on the tile types in ``fast_terrain_types`` (0 = off) [m/s]."""
+    fast_slow_share: float = 0.0
+    """Share of the fast-tile envs whose vx is drawn only up to ``fast_slow_max`` (0 = off)."""
+    fast_slow_max: float = 1.0
+    """Upper vx limit of that share [m/s]."""
     fast_back_max: float = 0.0
     """Backward speed limit on those tiles (0 = -ranges.lin_vel_x[0]) [m/s]."""
     fast_terrain_types: tuple[str, ...] = ("flat", "rough")

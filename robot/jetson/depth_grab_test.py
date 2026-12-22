@@ -69,4 +69,4 @@ for name, c in cams.items():
           "80x46 valid %.1f %% | downsample %.1f ms/frame"
           % (name, c["n"] / DUR, 100.0 * (z > 0).mean(), m.min(), np.percentile(m, 5), np.median(m),
              np.percentile(m, 95), m.max(), 100.0 * (c["small"] > 0).mean(), 1000.0 * c["t_pre"] / max(c["n"], 1)))
-    np.save("/home/kj/enc_test/depth_%s.npy" % name, z)
+    np.save("/home/user/enc_test/depth_%s.npy" % name, z)

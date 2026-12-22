@@ -1,8 +1,15 @@
-"""Battery gauge: TI INA228 (I2C) on the battery line -> voltage, current, used charge, state of charge.
+"""Battery gauge: TI INA228 / INA238 (I2C) on the battery line -> voltage, current, used charge, state of charge.
 
-Written 2026-12-17 from the datasheet (SLYS021A, rev. May 2022) BEFORE the part was bought. NOT wired into
-can_do_rl_f.py and NOT tested on a real chip: run bat_ina228_test.py on the Pi first (its --selftest needs no
-hardware). The drives of this robot report only the bus voltage (0x017), no bus current, so the charge taken
+2026-12-23 (RL64): the mounted board (Matek I2C-INA-BM, 0.2 mOhm, address 0x45 on /dev/i2c-1) carries an INA238
+(device id 0x2381), not an INA228. Differences: 16 bit registers (VSHUNT 5 / 1.25 uV, VBUS 3.125 mV, DIETEMP 12 bit
+0.125 deg C per LSB) and NO charge register, so the used charge is integrated here: the chip averages over 38.5 ms and
+is read every 40 ms. The current is taken from VSHUNT / R (SHUNT_CAL not needed). An INA228 still works.
+Percent scale (KJ 2026-12-23): 0 % = 20.5 V at the battery (BAT_V_EMPTY), measured with the load of the moment; the
+walking program stops at VBAT_CUT 20.0 V. Near the end the voltage under load limits the percentage (CAP_V), so it
+reaches 0 when 20.5 V is reached, whatever the counted charge says; 0 stays 0 until the next program start.
+bat_fit.json next to this file (made on the PC by scripts/logan/bat_fit.py) replaces the generic pack values.
+
+First version written 2026-12-17 from the INA228 datasheet (SLYS021A, rev. May 2022). The drives of this robot report only the bus voltage (0x017), no bus current, so the charge taken
 from the 6S 5200 mAh pack can only be counted with a sensor like this one.
 
 Wiring (high-side, datasheet figure 8-2):
@@ -38,8 +45,7 @@ NOT verified before a real unit is on the table: equation 7 on this configuratio
 CHARGE slope with the mean CURRENT), the sign of the current as wired, offset at zero current.
 
 State of charge:
-    used charge = change of the CHARGE register since program start (the chip integrates by itself, the read
-    rate does not matter);  soc = soc_start - used / BAT_CAP_MAH.
+    used charge = change of the CHARGE register since program start (INA228) or the current integrated here (INA238);  soc = soc_start - used / BAT_CAP_MAH.
     soc_start: resting-voltage table (generic LiPo, to be replaced by this pack's own curve once a full
     discharge has been logged). The voltage tells a lot near full and near empty and almost nothing between
     about 60 and 20 % (0.02 V per % for the pack), so the value saved by the previous run (BAT_STATE_FILE) is
@@ -55,23 +61,31 @@ import threading
 import time as t
 
 # ---- settings (set R_SHUNT_OHM and BAT_CUR_SIGN to the mounted part before use) ----
-R_SHUNT_OHM = 0.0005            # shunt resistance [Ohm] of the mounted module
-I_MAX_A = 80.0                  # largest current to measure [A]; picks the 40.96 mV range when it fits
+R_SHUNT_OHM = 0.0002            # shunt resistance [Ohm] of the mounted module (Matek I2C-INA-BM)
+I_MAX_A = 180.0                 # largest current to measure [A]; picks the 40.96 mV range when it fits (+-204.8 A)
 BAT_CUR_SIGN = 1.0              # +1: IN+ on the battery side (discharge positive); -1 if the shunt is the other way round
-BAT_I2C_BUSES = None            # None = scan every /dev/i2c-N, or a tuple of bus numbers, e.g. (1,)
-BAT_ADDRS = tuple(range(0x40, 0x50))
+BAT_I2C_BUSES = (1,)            # None = scan every /dev/i2c-N, or a tuple of bus numbers (the HDMI buses are slow to scan)
+BAT_ADDRS = (0x45, 0x44, 0x41)  # solder jumper positions of the board: 69 (default), 68, 65 decimal
 BAT_CELLS = 6
 BAT_CAP_MAH = 5200.0
 BAT_R_PACK_OHM = 0.0            # pack + lead resistance [Ohm] for the resting-voltage estimate (0 = no correction;
                                 # fit it from a log: dV / dI at a load step)
 BAT_REST_A = 1.5                # |current| below this counts as resting [A]
 BAT_REST_S = 20.0               # resting time before the voltage estimate is used again [s]
+BAT_PULL_PS = 0.5               # speed of that correction [% per s]
 BAT_V_ZONE_HI = 85.0            # voltage estimate at or above this [%]: trusted at start
 BAT_V_ZONE_LO = 20.0            # voltage estimate at or below this [%]: trusted at start and while resting
 BAT_KEEP_TOL = 20.0             # flat zone: keep the saved value when it is within this of the voltage estimate [%]
 BAT_STATE_FILE = '/home/pi/rl/bat_state.json'
 BAT_SAVE_S = 60.0               # state file period [s]
-BAT_PERIOD_S = 0.2              # read period [s] (the chip's averaged output updates every 83 ms)
+BAT_PERIOD_S = 0.04             # read period [s] (the INA238 is set to one averaged output every 38.5 ms)
+BAT_CFG_EVERY = 5               # INA238: reads between two checks of the chip's configuration
+BAT_GAP_S = 2.0                 # longest gap between two reads that is still counted as used charge [s]
+BAT_V_EMPTY = 20.5              # battery voltage shown as 0 % [V] (KJ)
+BAT_VAVG_TAU_S = 5.0            # time constant of the voltage average for the limit below [s]
+CAP_V = ((20.5, 0.0), (21.5, 8.0), (22.0, 15.0), (22.5, 40.0), (22.8, 100.0))   # average voltage under load [V] ->
+                                # highest percentage shown; above the resting table everywhere, so it only acts near the end
+BAT_FIT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bat_fit.json')
 BAT_STALE_S = 3.0               # no good read for this long -> get_bat() / get_vbat() return None
 BAT_IAVG_TAU_S = 60.0           # time constant of the average current for the time-left estimate [s]
 
@@ -81,6 +95,7 @@ REG_VSHUNT, REG_VBUS, REG_DIETEMP, REG_CURRENT, REG_CHARGE, REG_DIAG = 0x04, 0x0
 REG_MANF_ID, REG_DEV_ID = 0x3E, 0x3F
 MANF_ID_TI = 0x5449
 DIE_ID_INA228 = 0x228
+DIE_ID_INA238 = 0x238
 CFG_ADCRANGE = 1 << 4
 VSHUNT_LSB = (312.5e-9, 78.125e-9)      # [V] by ADCRANGE
 VSHUNT_FS = (0.16384, 0.04096)          # [V] by ADCRANGE
@@ -92,6 +107,12 @@ SHUNT_CAL_UNITY = 4096                  # CURRENT_LSB = VSHUNT_LSB / R
 ADC_CONFIG = (0xF << 12) | (4 << 9) | (7 << 6) | (4 << 3) | 2
 DIAG_MEMSTAT, DIAG_CNVRF, DIAG_MATHOF, DIAG_CHARGEOF = 1 << 0, 1 << 1, 1 << 9, 1 << 10
 Q_BITS = 40
+# INA238 (16 bit)
+VSHUNT_LSB_238 = (5e-6, 1.25e-6)        # [V] by ADCRANGE
+VBUS_LSB_238 = 3.125e-3                 # [V]
+TEMP_LSB_238 = 0.125                    # [deg C], bits 15-4
+# continuous; bus 280 us, shunt 2074 us, temperature 50 us, 16 averages: one output every 38.5 ms
+ADC_CONFIG_238 = (0xF << 12) | (3 << 9) | (6 << 6) | (0 << 3) | 2
 I2C_SLAVE = 0x0703                      # Linux ioctl: set the target address of the file descriptor
 
 # resting voltage per cell [V] -> charge [%]: generic LiPo table (not measured on this pack)
@@ -105,14 +126,54 @@ def signed(v, bits):
     return v - (1 << bits) if v & (1 << (bits - 1)) else v
 
 
+def interp(tab, x):
+    """Linear interpolation in ((x, y), ...), constant outside."""
+    if x <= tab[0][0]:
+        return tab[0][1]
+    for (x0, y0), (x1, y1) in zip(tab, tab[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return tab[-1][1]
+
+
+def _load_fit(name=BAT_FIT_FILE):
+    """This pack's own values from bat_fit.json (r_pack [Ohm], cap_mah, ocv [[V per cell, %], ...]); anything
+    missing or not plausible keeps the generic value. Returns a text for the start print."""
+    global OCV_CELL, BAT_R_PACK_OHM, BAT_CAP_MAH
+    try:
+        with open(name) as f:
+            d = json.load(f)
+        r, c, o = float(d.get('r_pack', BAT_R_PACK_OHM)), float(d.get('cap_mah', BAT_CAP_MAH)), d.get('ocv')
+    except FileNotFoundError:
+        return 'generic pack values'
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        return 'generic pack values (bat_fit.json not usable: %s)' % e
+    if 0.0 <= r <= 0.2:
+        BAT_R_PACK_OHM = r
+    if 1000.0 <= c <= 10000.0:
+        BAT_CAP_MAH = c
+    try:
+        o = tuple((float(a), float(b)) for a, b in o)
+        if len(o) >= 4 and all(b[0] > a[0] and b[1] >= a[1] for a, b in zip(o, o[1:])) and 3.0 < o[0][0] \
+                and o[-1][0] <= 4.4 and o[0][1] >= 0.0 and o[-1][1] == 100.0:
+            OCV_CELL = o
+    except (TypeError, ValueError):
+        pass
+    return 'pack values from bat_fit.json: R %.4f Ohm, %.0f mAh, %d table points' % (BAT_R_PACK_OHM, BAT_CAP_MAH, len(OCV_CELL))
+
+
+FIT_TEXT = _load_fit()
+
+
+def zero_level(cells=None):
+    """Charge of the plain table [%] at BAT_V_EMPTY: this is what the shown percentage calls 0."""
+    return interp(OCV_CELL, BAT_V_EMPTY / (BAT_CELLS if cells is None else cells))
+
+
 def soc_from_cell_v(v):
-    """Charge [%] from the resting voltage of one cell [V] (linear between the table points)."""
-    if v <= OCV_CELL[0][0]:
-        return OCV_CELL[0][1]
-    for (v0, s0), (v1, s1) in zip(OCV_CELL, OCV_CELL[1:]):
-        if v <= v1:
-            return s0 + (s1 - s0) * (v - v0) / (v1 - v0)
-    return OCV_CELL[-1][1]
+    """Shown charge [%] from the resting voltage of one cell [V]: 0 at BAT_V_EMPTY, 100 full."""
+    z = zero_level()
+    return max(0.0, (interp(OCV_CELL, v) - z) / (100.0 - z) * 100.0)
 
 
 def initial_soc(soc_v, saved):
@@ -159,6 +220,8 @@ class LinuxI2C:
 
 class Ina228:
     """Register access and unit conversion. io needs read(reg, n) -> bytes and write(reg, data)."""
+    name = 'INA228'
+    has_charge = True               # the chip counts the charge itself
 
     def __init__(self, io, r_shunt=None, i_max=None):
         self.io = io
@@ -215,8 +278,49 @@ class Ina228:
         return self._u(REG_DIAG, 2)
 
 
+class Ina238(Ina228):
+    """16 bit sister chip without a charge register (device id 0x238x), same interface."""
+    name = 'INA238'
+    has_charge = False
+
+    def __init__(self, io, r_shunt=None, i_max=None):
+        super().__init__(io, r_shunt, i_max)
+        self.cur_lsb = VSHUNT_LSB_238[self.adcrange] / self.r
+
+    def configure(self):
+        self.io.write(REG_CONFIG, (CFG_ADCRANGE if self.adcrange else 0).to_bytes(2, 'big'))
+        self.io.write(REG_ADC_CONFIG, ADC_CONFIG_238.to_bytes(2, 'big'))
+
+    def config_ok(self):
+        return (self._u(REG_CONFIG, 2) & CFG_ADCRANGE) == (CFG_ADCRANGE if self.adcrange else 0) \
+            and self._u(REG_ADC_CONFIG, 2) == ADC_CONFIG_238
+
+    def vbus(self):
+        return signed(self._u(REG_VBUS, 2), 16) * VBUS_LSB_238
+
+    def vshunt(self):
+        return signed(self._u(REG_VSHUNT, 2), 16) * VSHUNT_LSB_238[self.adcrange]
+
+    def current(self):
+        return self.vshunt() / self.r
+
+    def temp(self):
+        return (signed(self._u(REG_DIETEMP, 2), 16) >> 4) * TEMP_LSB_238
+
+    def charge_raw(self):
+        raise NotImplementedError('the INA238 has no charge register')
+
+
+def open_chip(io, r_shunt=None, i_max=None):
+    """Ina228 or Ina238 by the ID registers, None for anything else."""
+    dev = Ina228(io, r_shunt, i_max)
+    m, d = dev.ident()
+    cls = {DIE_ID_INA228: Ina228, DIE_ID_INA238: Ina238}.get(d >> 4) if m == MANF_ID_TI else None
+    return None if cls is None else dev if cls is Ina228 else cls(io, r_shunt, i_max)
+
+
 def find_device(buses=None, addrs=None, r_shunt=None, i_max=None):
-    """First INA228 found: (Ina228, bus number, address) or (None, None, None). Only the two ID registers are
+    """First INA228 / INA238 found: (chip, bus number, address) or (None, None, None). Only the two ID registers are
     read at each address."""
     if buses is None:
         buses = BAT_I2C_BUSES
@@ -229,8 +333,8 @@ def find_device(buses=None, addrs=None, r_shunt=None, i_max=None):
             except (OSError, ImportError):
                 continue
             try:
-                dev = Ina228(io, r_shunt, i_max)
-                if dev.is_ina228():
+                dev = open_chip(io, r_shunt, i_max)
+                if dev is not None:
                     return dev, b, a
             except OSError:
                 pass
@@ -271,8 +375,13 @@ class BatMeter:
         self.last_err = ''
         self._soc0 = None
         self._q_last = None
-        self._q_acc = 0                     # CHARGE counts since start (unwrapped)
+        self._q_acc = 0                     # CHARGE counts since start (unwrapped), INA228 only
+        self._ah = 0.0                      # charge since start [A s], INA238: integrated here
+        self._i_last = None
+        self.v_avg = None                   # voltage average of BAT_VAVG_TAU_S [V]
+        self._empty = False                 # 0 % was reached: stays 0 until the next program start
         self._v_init = []
+        self._t_first = None
         self._rest_t0 = None
         self._t_ok = None
         self._t_last = None
@@ -290,7 +399,7 @@ class BatMeter:
         if not self.found:
             return False
         self._run = True                                # the chip is configured by the first step()
-        self._th = threading.Thread(target=self._loop, name='bat_ina228', daemon=True)
+        self._th = threading.Thread(target=self._loop, name='bat_gauge', daemon=True)
         self._th.start()
         return True
 
@@ -315,29 +424,38 @@ class BatMeter:
         now = self.clock() if now is None else now
         d = self.dev
         try:
-            if not d.config_ok():                       # first read, or the chip was reset (supply dip)
+            # first read, or the chip was reset (supply dip); with a charge register before every read: a reset clears it
+            if (d.has_charge or self._k % BAT_CFG_EVERY == 0) and not d.config_ok():
                 d.configure()
-                self._q_last = None                     # CHARGE restarted: count on from the new value
+                self._q_last = self._i_last = None      # CHARGE restarted: count on from the new value
                 self.n_cfg += 1
                 if not d.config_ok():
                     raise OSError('configuration not accepted')
                 return False                            # values of the new configuration come with the next read
             v = d.vbus()
             i = d.current() * BAT_CUR_SIGN
-            q = d.charge_raw()
-            temp = d.temp() if self._k % 10 == 0 else self.temp
-            diag = d.diag() if self._k % 10 == 0 else self.diag
+            q = d.charge_raw() if d.has_charge else 0
+            temp = d.temp() if self._k % 50 == 0 else self.temp
+            diag = d.diag() if self._k % 50 == 0 else self.diag
         except OSError as e:
             self.n_err += 1
             self.last_err = 'read: %s' % e
             return False
         self._k += 1
-        if self._q_last is not None:
-            self._q_acc += signed(q - self._q_last, Q_BITS)        # also right across a roll-over
-        self._q_last = q
-        used = self._q_acc * d.cur_lsb * BAT_CUR_SIGN / 3.6         # [mAh]
         dt = 0.0 if self._t_last is None else max(0.0, now - self._t_last)
         self._t_last = now
+        if d.has_charge:
+            if self._q_last is not None:
+                self._q_acc += signed(q - self._q_last, Q_BITS)    # also right across a roll-over
+            self._q_last = q
+            used = self._q_acc * d.cur_lsb * BAT_CUR_SIGN / 3.6     # [mAh]
+        else:
+            if self._i_last is not None:
+                self._ah += 0.5 * (i + self._i_last) * min(dt, BAT_GAP_S)
+            self._i_last = i
+            used = self._ah / 3.6                                   # [mAh]
+        self.v_avg = v if self.v_avg is None else self.v_avg + min(1.0, dt / BAT_VAVG_TAU_S) * (v - self.v_avg)
+        cap = self.cap * (1.0 - zero_level(self.cells) / 100.0)     # charge between 100 % and 0 % [mAh]
         if self.i_avg is None:
             i_avg = i
         else:
@@ -354,17 +472,25 @@ class BatMeter:
 
         if self._soc0 is None:
             self._v_init.append(soc_v)
-            if len(self._v_init) >= 5:                              # about 1 s of readings
+            if self._t_first is None:
+                self._t_first = now
+            if now - self._t_first >= 0.99:                         # about 1 s of readings
                 s0, why = initial_soc(sum(self._v_init) / len(self._v_init), self.load_state())
-                self._soc0 = s0 + used / self.cap * 100.0           # so that soc = s0 right now
+                self._soc0 = s0 + used / cap * 100.0           # so that soc = s0 right now
                 self.soc_src = why
         soc = None
         if self._soc0 is not None:
-            soc = self._soc0 - used / self.cap * 100.0
+            soc = self._soc0 - used / cap * 100.0
             if resting and soc_v <= BAT_V_ZONE_LO and soc_v < soc:  # low zone: the voltage wins, downwards only
-                self._soc0 -= soc - soc_v
-                soc = soc_v
+                d_soc = min(soc - soc_v, BAT_PULL_PS * dt)          # slowly: no jump on the display
+                self._soc0 -= d_soc
+                soc -= d_soc
             soc = max(0.0, min(100.0, soc))
+            if self._empty:
+                soc = 0.0
+            else:
+                soc = min(soc, interp(CAP_V, self.v_avg))           # near the end: the voltage under load
+                self._empty = self.v_avg <= BAT_V_EMPTY
         with self.lock:
             self.v, self.i, self.temp, self.diag = v, i, temp, diag
             self.i_avg, self.used_mah, self.soc, self.soc_v = i_avg, used, soc, soc_v
@@ -417,7 +543,15 @@ class BatMeter:
         """Time left at the average current of the last minute [min], None while that current is too small."""
         if self.soc is None or self.i_avg is None or self.i_avg < 0.3:
             return None
-        return self.soc / 100.0 * self.cap / (self.i_avg * 1000.0) * 60.0
+        cap = self.cap * (1.0 - zero_level(self.cells) / 100.0)
+        return self.soc / 100.0 * cap / (self.i_avg * 1000.0) * 60.0
+
+    def log_row(self):
+        """[voltage V, current A, used mAh since the program start, charge %] for the walking log, NaN = no value."""
+        n = float('nan')
+        if not self.fresh():
+            return [n, n, n, n]
+        return [self.v, self.i, self.used_mah, n if self.soc is None else self.soc]
 
     def snapshot(self):
         with self.lock:

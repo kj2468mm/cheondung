@@ -880,3 +880,17 @@ class CheondungStudentFlat1PPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
     """Flat1 (flat-ground specialist from S2R9b 29600), same algorithm as S2R9, own experiment folder."""
 
     experiment_name = "cheondung_flat1"
+
+
+@configclass
+class CheondungStudentFlat2PPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """Flat2 (Flat1 continued, speed gate on the flat tiles), same algorithm as S2R9, own experiment folder."""
+
+    experiment_name = "cheondung_flat2"
+
+
+@configclass
+class CheondungStudentFlat3PPORunnerCfg(CheondungStudentS2R9PPORunnerCfg):
+    """Flat3 (Flat2 continued, slow-command share kept), same algorithm as S2R9, own experiment folder."""
+
+    experiment_name = "cheondung_flat3"
