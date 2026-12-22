@@ -35,8 +35,8 @@ across the front end). The old IMU
 
 ## CAD
 
-- `cad/cheondung_end_f.step.zip` — full assembly STEP (design state of 2026-12-12, `cheondung_end_f_1212_links.step`, about 134 MB unpacked). Units mm, x forward / y left / z up, standing pose. Includes the Raspberry Pi 4 and the Jetson Nano inside the body.
-  The bodies are grouped by URDF link: 32 components in the root = `base`, 4 legs x `hip` / `thigh` / `crank` / `rodBE` / `shank` / `rodCF` / `foot`, and `battery_pack` / `battery_lever` / `battery_latch`. Geometry and positions are the same as in the ungrouped export (every body at its original place, same total volume); STEP carries no joints.
+- `cad/cheondung_end_f.step.zip` — full assembly STEP (design state of 2026-12-20, `cheondung_end_f_1220_links.step`, about 153 MB unpacked). Units mm, x forward / y left / z up, standing pose. Includes the Raspberry Pi 4, the Jetson Nano, the IMU housing and the battery current sensor board inside the body.
+  The bodies are grouped by URDF link: 34 components in the root = `base`, 4 legs x `hip` / `thigh` / `crank` / `rodBE` / `shank` / `rodCF` / `foot`, `battery_pack` / `battery_lever` / `battery_latch`, and the two parts added after 2026-12-12 as components of their own (`H30_IMU_metal_housing`, `I2C_INA_BM_current_sensor`; both belong to `base`). STEP carries no joints.
 - The URDF and the per-link meshes are in [`../description/`](../description). How the links were split and the masses assigned: [`../docs/cheondung_urdf_links_2026-11-18.md`](../docs/cheondung_urdf_links_2026-11-18.md).
 
 ## Drive train
